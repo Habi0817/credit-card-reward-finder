@@ -46,8 +46,9 @@ node scripts/check-data.mjs --no-network
 ## 部署到 GitHub Pages
 
 1. 將此資料夾推上 GitHub repo（分支 `main`）。
-2. Repo → Settings → Pages → Build and deployment → Source 選 **GitHub Actions**。
-3. 之後每次 push 到 `main`，`.github/workflows/pages.yml` 會自動部署。
+2. Repo → Settings → Pages → Build and deployment → Source 選 **Deploy from a branch**，Branch 選 `main`、資料夾選 `/ (root)`，按 Save。
+3. 之後每次 push 到 `main`，GitHub Pages 會自動更新網站（約 1～2 分鐘）。
+4. 選用：`.github/workflows/data-check.yml` 是每週資料檢查（到期提醒＋官方連結檢查＋自動開 Issue）。若透過自動化工具 push 時 GitHub 擋下 workflow 檔案，可在 GitHub 網頁上用 Add file → Create new file 手動建立該路徑並貼上內容。
 
 ## 專案結構
 
