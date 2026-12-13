@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>刷哪張？信用卡回饋判斷工具</title>
+<meta name="description" content="登錄自己的信用卡，依消費情境找出回饋最高的一張；含機場貴賓室、機場接送、日本與海外專區、權益到期提醒。">
+<link rel="stylesheet" href="css/styles.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💳</text></svg>">
+</head>
+<body>
+<header class="topbar">
+  <button id="menuBtn" class="icon-btn" aria-label="開啟選單" aria-expanded="false" aria-controls="drawer">☰</button>
+  <a class="brand" href="#home">💳 刷哪張？<span>信用卡回饋判斷</span></a>
+  <a class="top-link" href="#cards" id="ownedCountLink">我的卡片（0）</a>
+</header>
+
+<div id="drawerOverlay" class="overlay" hidden></div>
+<nav id="drawer" class="drawer" aria-label="主選單" aria-hidden="true">
+  <button id="drawerClose" class="icon-btn drawer-close" aria-label="關閉選單">✕</button>
+  <h2>選單</h2>
+  <a href="#home">🏠 首頁快速查詢</a>
+  <a href="#cards">🪪 我的卡片（登錄）</a>
+  <a href="#results">🔎 查詢結果</a>
+  <a href="#airport">✈️ 機場貴賓室／接送</a>
+  <a href="#overseas">🌏 國外專區（日本／其他國家）</a>
+  <a href="#expiry">⏰ 權益到期提醒</a>
+  <p class="drawer-note">不記名登錄：只記錄卡片名稱在本機瀏覽器，不需要姓名、卡號。</p>
+</nav>
+
+<main id="app" tabindex="-1"></main>
+
+<nav class="bottom-nav" aria-label="主要功能">
+  <a href="#home" data-nav="home">🏠<span>首頁</span></a>
+  <a href="#cards" data-nav="cards">🪪<span>我的卡</span></a>
+  <a href="#airport" data-nav="airport">✈️<span>機場</span></a>
+  <a href="#overseas" data-nav="overseas">🌏<span>國外</span></a>
+  <a href="#expiry" data-nav="expiry">⏰<span>到期</span></a>
+</nav>
+
+<footer class="footer">
+  <p id="dataMeta"></p>
+  <p>本工具與各銀行無合作關係；回饋與權益一律依各銀行官網公告為準。</p>
+</footer>
+
+<script src="js/data.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
