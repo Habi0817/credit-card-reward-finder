@@ -1,10 +1,10 @@
-/* 卡片資料庫（人工整理，2026-12-13 查核）
+/* 卡片資料庫（人工整理，2026-12-14 查核）
    說明：回饋率為公開資料整理之約略值，哩程卡以「1 哩約 NT$0.34」換算等值回饋率僅供排序。
    實際權益、通路認列與上限一律依各銀行官網公告為準。cap = 每月回饋上限（NT$），null = 無上限（或以信用額度為限）。
    rule.countries: ['TW'] 國內、['JP'] 日本、['OVERSEAS'] 國外、['*'] 不限。 */
 (function (root) {
   const DATA = {
-    lastUpdated: '2026-12-13',
+    lastUpdated: '2026-12-14',
     disclaimer: '本工具資料為人工整理，僅供參考；回饋、通路認列、上限與活動期限一律依各銀行官網最新公告為準。刷卡前請先確認方案切換、登錄與名額狀態。',
     categories: ['餐飲','網購','超商','超市量販','交通','加油','旅遊訂房','外送','行動支付','百貨','藥妝','影音訂閱','海外消費','日本消費','一般消費'],
     payments: ['實體刷卡','LINE Pay','街口支付','全支付','PayPay','Apple Pay','Google Pay','台新Pay','玉山Wallet','王品瘋Pay','悠遊付'],
@@ -194,7 +194,186 @@
           {plan:'一般消費',rate:1.7,cap:null,categories:['*'],countries:['*'],conditions:'國內約20元=1哩，無上限'}
         ],
         lounge:{system:'U.First全球貴賓室',timesPerYear:null,timesLabel:'無限次（可攜伴，依公告）',countries:['*'],airports:[],conditions:'需符合消費門檻，依銀行公告',howTo:'申請U.First電子卡，出示QR Code、護照與登機證'},
-        transfer:{timesPerYear:4,airports:['桃園國際機場 (TPE)','台北松山機場 (TSA)','台中國際機場 (RMQ)','高雄國際機場 (KHH)'],cities:['台北市','新北市','桃園市','台中市','高雄市'],threshold:'依銀行公告之消費門檻',conditions:'限定區域免費單程接或送',howTo:'至星展官網/App預約'} }
+        transfer:{timesPerYear:4,airports:['桃園國際機場 (TPE)','台北松山機場 (TSA)','台中國際機場 (RMQ)','高雄國際機場 (KHH)'],cities:['台北市','新北市','桃園市','台中市','高雄市'],threshold:'依銀行公告之消費門檻',conditions:'限定區域免費單程接或送',howTo:'至星展官網/App預約'} },
+      { id:'taishin-skm', bank:'台新銀行', name:'新光三越聯名卡', rewardType:'台新Point（1點=1元）', benefitExpiry:'2026-12-31',
+        officialUrl:'https://www.taishinbank.com.tw/TSB/personal/credit/intro/overview/cg014/card0001/', note:'回饋不高，價值在新光三越店內停車與週年慶加碼。',
+        rules:[
+          {plan:'週五至週日新光三越店內',rate:1,cap:1000,categories:['百貨'],merchants:['新光三越'],countries:['TW'],weekendOnly:true,conditions:'僅週五~週日於全臺新光三越店內（不含SKM Park Outlets、新光影城及非新光三越發票櫃位）；以御璽/鈦金卡計，加碼0.7%每月上限1,000點；無限/世界卡最高1.2%'},
+          {plan:'一般消費',rate:0.3,cap:null,categories:['*'],countries:['*'],conditions:'平日店內與店外皆0.3%無上限'}
+        ], lounge:null, transfer:null },
+      { id:'esun-pi', bank:'玉山銀行', name:'Pi拍錢包信用卡', rewardType:'P幣（1點=1元）', benefitExpiry:'2027-02-28',
+        officialUrl:'https://www.esunbank.com/zh-tw/personal/credit-card/intro/co-branded-card/pi-card', note:'月刷滿3萬一般消費最高3%，P幣效期僅180天須留意。',
+        rules:[
+          {plan:'Pi拍錢包通路加碼',rate:5,cap:300,categories:['行動支付'],countries:['TW'],minAmount:499,conditions:'須綁定Pi拍錢包App、登錄活動並申辦玉山台幣帳戶自動扣繳，單筆滿499元；每月每歸戶上限300 P幣'},
+          {plan:'一般消費滿額加碼',rate:3,cap:3000,categories:['一般消費','海外消費','日本消費'],countries:['*'],conditions:'須登錄（活動期間登錄1次）；每月國內外一般消費累積滿30,000元加碼2%至最高3%，加碼每月上限3,000 P幣；滿10,000~29,999元僅最高1.8%'},
+          {plan:'一般消費',rate:1,cap:null,categories:['*'],countries:['*'],conditions:'須綁定Pi拍錢包App並申請帳單e化，未申辦帳單e化僅0.3%；P幣效期180天'}
+        ], lounge:null, transfer:null },
+      { id:'esun-starlux', bank:'玉山銀行', name:'星宇航空聯名卡', rewardType:'星宇航空COSMILE哩程（等值估算）', benefitExpiry:'2026-12-31',
+        officialUrl:'https://event.esunbank.com.tw/credit/starlux_card/index.html', note:'以世界卡計國外10元1哩；哩程以1哩約NT$0.34換算排序。',
+        rules:[
+          {plan:'國外消費（世界卡）',rate:3.4,cap:null,categories:['海外消費','日本消費'],countries:['OVERSEAS','JP'],conditions:'世界卡國外10元=1哩（商務鈦金卡15元、鈦金卡20元）；須繳全額年費（世界卡年費NT$6,000）'},
+          {plan:'星宇航空指定通路2倍哩程',rate:3.4,cap:null,categories:['旅遊訂房'],merchants:['星宇航空'],countries:['*'],conditions:'星宇官網/App購票等指定通路哩程2倍（含基本哩程），世界卡國內購票約10元=1哩；第三方支付不適用'},
+          {plan:'國內一般消費（世界卡）',rate:1.7,cap:null,categories:['*'],countries:['TW'],conditions:'世界卡國內20元=1哩（商務鈦金卡25元、鈦金卡28元）；須繳全額年費'}
+        ], lounge:null, transfer:null },
+      { id:'cathay-shopee', bank:'國泰世華銀行', name:'蝦皮購物聯名卡', rewardType:'蝦幣（1蝦幣=1元）', benefitExpiry:'2026-12-31',
+        officialUrl:'https://www.cathaybk.com.tw/cathaybk/Personal/Credit-Card/Cards/choose-card-s1/', note:'蝦皮商城月累積滿3,000元最高4%蝦幣，站外僅0.5%。',
+        rules:[
+          {plan:'指定交通外送旅遊通路',rate:7,cap:3000,categories:['外送','交通','旅遊訂房'],merchants:['Uber Eats','foodpanda','高鐵','台鐵','KKday','Klook'],countries:['TW'],conditions:'須登錄，每波限量10,000名，加碼6.5%每波每戶上限3,000蝦幣（含原權益0.5%合計7%），分波登錄'},
+          {plan:'蝦皮商城消費',rate:4,cap:null,categories:['網購'],merchants:['蝦皮'],countries:['TW'],conditions:'每月蝦皮累積消費滿NT$3,000才享國泰加碼至2%（含一般0.5%），再加蝦皮商城2%；國泰全站加碼每年度上限20,000蝦幣；LINE Pay/街口/跨境交易不適用'},
+          {plan:'一般消費',rate:0.5,cap:null,categories:['*'],countries:['*'],conditions:'站外及海外消費0.5%蝦幣，海外免手續費'}
+        ], lounge:null, transfer:null },
+      { id:'cathay-asia-miles', bank:'國泰世華銀行', name:'亞洲萬里通聯名卡', rewardType:'亞洲萬里通里數（等值估算）', benefitExpiry:'2026-12-31',
+        officialUrl:'https://www.cathaybk.com.tw/cathaybk/Personal/Credit-Card/Cards/choose-card-s1/', note:'以白金卡計：哩程加速器特店15元=1里、一般30元=1里；1里約NT$0.34換算。',
+        rules:[
+          {plan:'哩程加速器指定特店（白金卡）',rate:2.27,cap:1133,categories:['網購','旅遊訂房','海外消費','餐飲','藥妝'],merchants:['蝦皮','Klook','星巴克','屈臣氏'],countries:['*'],conditions:'白金卡15元=1里，每月帳單消費上限NT$50,000（約換算回饋上限NT$1,133），超額回一般速度；世界卡/鈦商卡10元=1里'},
+          {plan:'一般消費（白金卡）',rate:1.13,cap:null,categories:['*'],countries:['*'],conditions:'白金卡/里享卡30元=1里，鈦商卡25元=1里，世界卡22元=1里'}
+        ], lounge:null, transfer:null },
+      { id:'ctbc-lol', bank:'中國信託', name:'英雄聯盟卡', rewardType:'現金回饋', benefitExpiry:'2026-12-31',
+        officialUrl:'https://www.ctbcbank.com/content/dam/minisite/long/creditcard/LOL/index.html', note:'2025/10起停發新卡，既有持卡人僅剩國內1%／國外實體2.5%。',
+        rules:[
+          {plan:'國外實體消費',rate:2.5,cap:null,categories:['海外消費','日本消費'],countries:['OVERSEAS','JP'],conditions:'僅限國外實體商店面對面交易，跨境網購僅享國內1%；指定數位通路加碼已取消'},
+          {plan:'國內一般消費',rate:1,cap:null,categories:['*'],countries:['TW'],conditions:'無上限；2025年10月31日起停止新申辦，僅既有持卡人可續用'}
+        ], lounge:null, transfer:null },
+      { id:'ctbc-foodpanda', bank:'中國信託', name:'foodpanda聯名卡', rewardType:'胖達幣（1胖達幣=1元）', benefitExpiry:'2026-12-31',
+        officialUrl:'https://mkt.ctbcbank.com/long/creditcard/foodpanda/index.html', note:'foodpanda單筆滿288元最高5%胖達幣，加碼每月上限200元。',
+        rules:[
+          {plan:'foodpanda平台消費',rate:5,cap:200,categories:['外送'],merchants:['foodpanda'],countries:['TW'],minAmount:288,conditions:'單筆滿NT$288享5%、未滿2%（皆含一般1%）；加碼每戶每月上限200胖達幣，全行每月總上限250萬元達上限即停；須綁定pandapay錢包'},
+          {plan:'國外實體商店消費',rate:2,cap:null,categories:['海外消費','日本消費'],countries:['OVERSEAS','JP'],conditions:'須為實體卡或行動支付面對面交易，網路與第三方支付不算；含一般1%'},
+          {plan:'一般消費',rate:1,cap:null,categories:['*'],countries:['*'],conditions:'國內外一般消費1%胖達幣無上限'}
+        ], lounge:null, transfer:null },
+      { id:'ctbc-agoda', bank:'中國信託', name:'Agoda聯名卡', rewardType:'A金（1 A金=1元）', benefitExpiry:'2026-12-31',
+        officialUrl:'https://www.ctbcbank.com/content/dam/minisite/long/creditcard/AgodaCard/index.html', note:'Agoda官網3%、國外2.5%、國內1% A金皆無上限；A金僅能折抵Agoda訂房。',
+        rules:[
+          {plan:'Agoda官網訂房',rate:3,cap:null,categories:['旅遊訂房'],merchants:['Agoda'],countries:['*'],conditions:'生日當月Agoda官網最高6%（加碼3%上限150 A金）；A金效期2年，僅能折抵Agoda訂房、不可換現金，須完成Agoda會員升等綁定'},
+          {plan:'國外消費',rate:2.5,cap:null,categories:['海外消費','日本消費'],countries:['OVERSEAS','JP'],conditions:'含一般1%加國外加碼1.5%，不含Agoda官網消費，無上限'},
+          {plan:'一般消費',rate:1,cap:null,categories:['*'],countries:['TW'],conditions:'1% A金無上限'}
+        ], lounge:null, transfer:null },
+      { id:'fubon-momo', bank:'台北富邦銀行', name:'momo卡', rewardType:'mo幣（1元=1元）／店外現金回饋', benefitExpiry:'2026-12-31',
+        officialUrl:'https://www.fubon.com/banking/Personal/credit_card/all_card/momo/momo.htm', note:'momo通路3% mo幣，店外與海外一般消費1%現金回饋無上限。',
+        rules:[
+          {plan:'momo通路消費',rate:3,cap:2000,categories:['網購'],merchants:['momo'],countries:['TW'],conditions:'免登錄；2026年10月至2027年1月結帳帳單每期上限2,000 mo幣，其餘期間每期上限1,000 mo幣；第三方支付及分期交易不適用3%'},
+          {plan:'店外及海外一般消費',rate:1,cap:null,categories:['*'],countries:['*'],conditions:'現金回饋無上限，限折抵次6期帳單中momo卡新增一般消費及保費，逾期未折抵歸零'}
+        ], lounge:null, transfer:null },
+      { id:'fubon-costco', bank:'台北富邦銀行', name:'Costco聯名卡', rewardType:'好多金（1元=1元）', benefitExpiry:'2027-12-31',
+        officialUrl:'https://www.fubon.com/banking/Personal/credit_card/all_card/Costco/costco.htm', note:'2023年由國泰世華轉至富邦發行，Costco線上3%、店內2%好多金無上限。',
+        rules:[
+          {plan:'Costco線上購物',rate:3,cap:null,categories:['網購','超市量販'],merchants:['Costco','好市多'],countries:['TW'],conditions:'須為台灣Costco會員申辦；好多金可折抵Costco會費或店內消費'},
+          {plan:'Costco自助加油站',rate:3,cap:200,categories:['加油'],merchants:['Costco','好市多'],countries:['TW'],conditions:'原權益2%無上限，加碼1%每期帳單上限200元好多金；僅限設有自助加油站的Costco門市'},
+          {plan:'Costco實體賣場',rate:2,cap:null,categories:['超市量販'],merchants:['Costco','好市多'],countries:['TW'],conditions:'含會員年費；未使用好多金於每年3月31日歸零'},
+          {plan:'店外一般消費',rate:1,cap:null,categories:['*'],countries:['*'],conditions:'好多金回饋無上限；分期付款交易不提供好多金回饋'}
+        ], lounge:null, transfer:null },
+      { id:'sinopac-sport', bank:'永豐銀行', name:'SPORT卡', rewardType:'豐點（1點=1元）', benefitExpiry:'2026-12-31',
+        officialUrl:'https://bank.sinopac.com/sinopacBT/webevents/2008_SportCard2/index.html', note:'運動達標並綁指定行動支付最高5%，但加碼上限低且條件鏈長。',
+        rules:[
+          {plan:'指定行動支付／運動藥妝娛樂通路',rate:5,cap:350,categories:['行動支付','藥妝','一般消費'],payments:['Apple Pay','Google Pay'],countries:['TW'],conditions:'須設電子帳單、當月運動達標（大咖APP消耗10,000大卡或Apple Watch圓滿畫圈10次），並以永豐/京城帳戶自動扣繳；5%僅約適用月刷5,000元內，加碼上限合計350豐點'},
+          {plan:'運動達標一般消費',rate:2,cap:50,categories:['一般消費'],countries:['*'],conditions:'基本1%無上限，運動獎勵加碼1%月上限50豐點；須電子帳單、運動達標及自動扣繳'},
+          {plan:'一般消費',rate:1,cap:null,categories:['*'],countries:['*'],conditions:'基本0.3%加電子帳單加碼0.7%，未設電子/行動帳單僅0.3%'}
+        ], lounge:null, transfer:null },
+      { id:'ubot-jiho', bank:'聯邦銀行', name:'吉鶴卡', rewardType:'現金回饋', benefitExpiry:'2026-12-31',
+        officialUrl:'https://CARD.UBOT.COM.TW/CardDetail/cardDetail202', note:'日幣消費2.5%無上限，日本行動支付與國內日系名店另有登錄加碼。',
+        rules:[
+          {plan:'國內指定日系名店',rate:5,cap:500,categories:['百貨','餐飲'],countries:['TW'],conditions:'指定日系名店加碼4%月上限500元，加國內一般消費1%無上限；部分百貨店中店不適用'},
+          {plan:'日本實體行動支付',rate:4,cap:600,categories:['日本消費','行動支付'],payments:['Apple Pay','Google Pay'],countries:['JP'],minAmount:100,conditions:'日幣基本2.5%無上限，加登錄加碼1.5%月上限600元；單筆須滿等值NT$100，不含網購及交通類'},
+          {plan:'日幣消費',rate:2.5,cap:null,categories:['日本消費'],countries:['JP'],conditions:'以日幣請款的一般消費2.5%現金回饋無上限'},
+          {plan:'國內及非日幣國外一般消費',rate:1,cap:null,categories:['*'],countries:['*'],conditions:'國內1%、國外非日幣1%，皆無上限'}
+        ], lounge:null, transfer:null },
+      { id:'ubot-line-bank', bank:'聯邦銀行', name:'LINE Bank聯名卡', rewardType:'現金回饋', benefitExpiry:'2027-07-31',
+        officialUrl:'https://activity.ubot.com.tw/LINEBankCard/index.htm', note:'指定網購、影音、遊戲與購票通路合計4%，國外2.5%無上限。',
+        rules:[
+          {plan:'指定網購／影音／遊戲／購票通路',rate:4,cap:300,categories:['網購','影音訂閱'],merchants:['momo','PChome','蝦皮','酷澎','淘寶','Netflix','Disney+','Spotify','Steam','PlayStation','Nintendo'],countries:['*'],conditions:'國內基本1%無上限，加碼3%歸戶每月上限300元；須為LINE Bank存款客戶申辦'},
+          {plan:'國外消費',rate:2.5,cap:null,categories:['海外消費','日本消費'],countries:['OVERSEAS','JP'],conditions:'以外幣請款認定國外消費，現金回饋無上限；部分歐洲地區實體商店交易不列入回饋'},
+          {plan:'國內及保險消費',rate:1,cap:null,categories:['*'],countries:['TW'],conditions:'現金回饋無上限'}
+        ], lounge:null, transfer:null },
+      { id:'mega-bt21', bank:'兆豐銀行', name:'宇宙明星BT21信用卡', rewardType:'現金回饋', benefitExpiry:'2026-12-31',
+        officialUrl:'https://www.megabank.com.tw/personal/credit-card/card/directions', note:'電子帳單加自動扣繳後，指定行動支付國內3%、國外4%。',
+        rules:[
+          {plan:'國外指定行動支付',rate:4,cap:200,categories:['海外消費','日本消費','行動支付'],payments:['LINE Pay','街口支付','Apple Pay','Google Pay'],countries:['OVERSEAS','JP'],conditions:'須申辦電子帳單並自動扣繳；國外基本2%無上限，指定行動支付加碼2%每期上限200元；不含歐洲經濟區及英國消費'},
+          {plan:'國內指定行動支付',rate:3,cap:200,categories:['行動支付','一般消費'],payments:['LINE Pay','街口支付','Apple Pay','Google Pay'],countries:['TW'],conditions:'須申辦電子帳單並自動扣繳；國內基本1%無上限，指定行動支付加碼2%每期上限200元'},
+          {plan:'國外一般消費',rate:2,cap:null,categories:['海外消費','日本消費'],countries:['OVERSEAS','JP'],conditions:'基本0.3%加電子帳單0.7%及國外加碼1%，無上限；不含歐洲經濟區及英國消費'},
+          {plan:'國內一般消費',rate:1,cap:null,categories:['*'],countries:['TW'],conditions:'基本0.3%加電子帳單加碼0.7%，無上限；未申辦電子帳單僅0.3%'}
+        ], lounge:null, transfer:null },
+      { id:'feib-lehjia-plus', bank:'遠東商銀', name:'樂家+卡', rewardType:'現金回饋（遠東集團指定商店為HAPPY GO點數）', benefitExpiry:'2026-12-31',
+        officialUrl:'https://www.feib.com.tw/upload/creditcard/YACard/page2.html', note:'指定商店最高4%、海外2.5%無上限，寵物通路另有最高10%但月上限400元。',
+        rules:[
+          {plan:'指定商店生活消費',rate:4,cap:200,categories:['百貨','超市量販','加油','交通'],countries:['TW'],conditions:'須以遠銀存款帳戶自動扣繳成功，且次期一般消費滿NT$3,000；含原權益0.5%，加碼3.5%每期每組上限200元，指定商店分為兩組計算'},
+          {plan:'海外消費',rate:2.5,cap:null,categories:['海外消費','日本消費'],countries:['OVERSEAS','JP'],conditions:'含原一般消費0.5%及加碼2%，無上限；不含歐洲指定國家實體商店交易'},
+          {plan:'一般消費',rate:0.5,cap:null,categories:['*'],countries:['TW'],conditions:'現金回饋0.5%無上限；寵物通路最高10%（加碼9.5%每月上限400元）未另列規則'}
+        ], lounge:null, transfer:null },
+      { id:'dbs-eco', bank:'星展銀行', name:'eco永續卡', rewardType:'現金積點（1點=1元）', benefitExpiry:'2026-12-31',
+        officialUrl:'https://www.dbs.com.tw/personal-zh/cards/dbs_eco/index.html', note:'國內外一般消費1%無上限，日韓泰新美歐實體消費最高5%。',
+        rules:[
+          {plan:'eco指定品牌',rate:10,cap:500,categories:['交通','一般消費'],merchants:['Tesla','Gogoro'],countries:['TW'],conditions:'指定永續品牌（Tesla充電資費、Gogoro電池資費等）；1%無上限＋加碼9%，加碼每期上限500點'},
+          {plan:'日韓泰新美歐實體消費',rate:5,cap:600,categories:['海外消費','日本消費'],payments:['實體刷卡','Apple Pay'],countries:['OVERSEAS','JP'],conditions:'日本/韓國/泰國/新加坡/美洲/歐洲實體門市面對面消費，須實體卡或Apple Pay且為非新台幣交易；1%無上限＋加碼4%，加碼每期上限600點'},
+          {plan:'國內外一般消費',rate:1,cap:null,categories:['*'],countries:['*'],conditions:'無上限、無門檻，含保費代扣繳；現金積點每300點折抵NT$300帳單，點數效期18個月'}
+        ], lounge:null, transfer:null },
+      { id:'hsbc-cashback-signature', bank:'滙豐銀行', name:'現金回饋御璽卡', rewardType:'現金積點（1點=1元）', benefitExpiry:'2027-03-31',
+        officialUrl:'https://www.hsbc.com.tw/en-tw/credit-cards/', note:'國內1.22%、海外2.22%皆無上限，權益已預告延至2027/03/31。',
+        rules:[
+          {plan:'海外一般消費',rate:2.22,cap:null,categories:['海外消費','日本消費'],countries:['OVERSEAS','JP'],conditions:'無上限、免登錄，含海外網購；不含歐盟及英國實體通路消費'},
+          {plan:'國內一般消費',rate:1.22,cap:null,categories:['*'],countries:['TW'],conditions:'無上限、免登錄、不限通路，含保費1.22%無上限；申辦須年收入NT$70萬以上財力證明'}
+        ], lounge:null, transfer:null },
+      { id:'scb-cashback-signature', bank:'渣打銀行', name:'現金回饋御璽卡', rewardType:'現金回饋', benefitExpiry:'2027-06-30',
+        officialUrl:'https://www.sc.com/tw/credit-cards/signature-card/', note:'國內外一般消費1%現金回饋無上限、免登錄，官方已公告2027上半年續辦。',
+        rules:[
+          {plan:'國內外一般消費',rate:1,cap:null,categories:['*'],countries:['*'],conditions:'免登錄、不限通路、無上限；不含保險費與學費；累積現金回饋每滿NT$200可申請折抵年費或消費款'}
+        ], lounge:null, transfer:null },
+      { id:'kgi-more-buy', bank:'凱基銀行', name:'魔Buy卡', rewardType:'現金點（1點=1元）', benefitExpiry:'2026-12-31',
+        officialUrl:'https://www.kgibank.com.tw/zh-tw/personal/credit-card/list', note:'每月登錄＋指定行動支付國內消費滿NT$3,000最高4%，海外2%。',
+        rules:[
+          {plan:'指定行動支付國內消費',rate:4,cap:300,categories:['行動支付','一般消費'],payments:['LINE Pay','街口支付','全支付','Apple Pay','Google Pay','悠遊付'],countries:['TW'],minAmount:3000,conditions:'須每月登錄，且當月指定行動支付國內一般消費累積滿NT$3,000；0.7%基本＋3.3%加碼，加碼每月上限300點；超商綁行動支付消費及繳費無回饋'},
+          {plan:'海外消費',rate:2,cap:null,categories:['海外消費','日本消費'],countries:['OVERSEAS','JP'],conditions:'含海外網購，無行動支付加碼'},
+          {plan:'國內一般消費',rate:0.7,cap:null,categories:['*'],countries:['TW'],conditions:'未登錄或未達行動支付門檻時之基本回饋'}
+        ], lounge:null, transfer:null },
+      { id:'yuanta-diamond', bank:'元大銀行', name:'鑽金卡', rewardType:'鑽金紅利（1點=1元）', benefitExpiry:'2026-12-31',
+        officialUrl:'https://www.yuantabank.com.tw/bank/creditCard/promotionActivity/list.do', note:'國內1.2%、海外2.2%回饋無上限，含歐盟地區，免登錄無門檻。',
+        rules:[
+          {plan:'海外一般消費',rate:2.2,cap:null,categories:['海外消費','日本消費'],countries:['OVERSEAS','JP'],conditions:'無門檻、免登錄、回饋無上限，歐盟地區同樣適用；未扣除1.5%國外交易手續費'},
+          {plan:'國內一般消費',rate:1.2,cap:null,categories:['*'],countries:['TW'],conditions:'無門檻、免登錄、回饋無上限；鑽金紅利1點折抵NT$1帳單'}
+        ], lounge:null, transfer:null },
+      { id:'tcb-lohas', bank:'合作金庫', name:'樂活卡（商務御璽卡）', rewardType:'現金回饋', benefitExpiry:'2026-12-31',
+        officialUrl:'https://portal.tcb-bank.com.tw:8443/Campaign/Lohas/index.html', note:'有機餐飲、醫材藥局、台鐵高鐵指定通路加碼5%，含電子帳單合計最高6%。',
+        rules:[
+          {plan:'指定通路加碼',rate:6,cap:100,categories:['餐飲','藥妝','交通'],merchants:['聖德科斯','棉花田','里仁','義美食品','杏一','維康','丁丁藥局','高鐵','台鐵'],countries:['TW'],conditions:'指定通路加碼5%每類每月上限NT$100、三類合計每月最高NT$300，另含國內基本0.5%＋電子帳單0.5%；須申請電子帳單才達6%'},
+          {plan:'國外一般消費',rate:1.5,cap:null,categories:['海外消費','一般消費'],countries:['OVERSEAS','JP'],conditions:'國外一般消費現金回饋無上限，未扣除國外交易手續費'},
+          {plan:'國內一般消費',rate:1,cap:null,categories:['*'],countries:['TW'],conditions:'國內基本0.5%＋電子帳單0.5%合計1%無上限；未申請電子帳單僅0.5%'}
+        ], lounge:null, transfer:null },
+      { id:'hncb-i-shopping', bank:'華南銀行', name:'i網購生活卡', rewardType:'現金回饋（網購）／紅利點數（一般消費）', benefitExpiry:'2026-12-31',
+        officialUrl:'https://www.hncb.com.tw/wps/portal/HNCB/msg/co-management/pb-latest-news/c2/055-1151204-02', note:'網路消費單筆滿NT$300享2%現金回饋，每期上限NT$200；一般消費僅紅利點數。',
+        rules:[
+          {plan:'網路消費現金回饋',rate:2,cap:200,categories:['網購','行動支付'],countries:['TW'],minAmount:300,conditions:'須先申請電子帳單並綁定華南銀行LINE官方帳號個人化通知，單筆網路消費達NT$300以上享2%，每期帳單上限NT$200'},
+          {plan:'一般消費紅利2倍',rate:0.4,cap:150,categories:['*'],countries:['TW'],minAmount:1000,conditions:'非網購一般消費單筆達NT$1,000以上享紅利2倍（約當0.4%，每月上限約3,000點）；未達NT$1,000僅紅利1倍約0.2%；紅利價值依兌換方式而異'}
+        ], lounge:null, transfer:null },
+      { id:'hncb-super-diamond', bank:'華南銀行', name:'超鑽現金回饋卡', rewardType:'現金回饋', benefitExpiry:'2026-12-31',
+        officialUrl:'https://www.hncb.com.tw/wps/portal/HNCB/card/introduce/cash_feedback_card/card_diamond_cash_back', note:'2026年國內1%、國外2%現金回饋無上限，免登錄免解任務。',
+        rules:[
+          {plan:'國外一般消費',rate:2,cap:null,categories:['海外消費','一般消費'],countries:['OVERSEAS','JP'],conditions:'免登錄、免任務，國外一般消費2%無上限；未扣除國外交易手續費'},
+          {plan:'國內一般消費',rate:1,cap:null,categories:['*'],countries:['TW'],conditions:'免登錄、免任務，國內一般消費1%無上限；分期付款非一般消費、無回饋'}
+        ], lounge:null, transfer:null },
+      { id:'chb-my-love', bank:'彰化銀行', name:'My樂現金回饋卡', rewardType:'現金回饋', benefitExpiry:'2026-12-31',
+        officialUrl:'https://mylove.bankchb.com/index.html', note:'完成三項任務後國外3.5%無上限、國內指定通路最高3%，但任務與支付限制多。',
+        rules:[
+          {plan:'國外消費任務加碼',rate:3.5,cap:null,categories:['海外消費','一般消費'],payments:['Google Pay'],countries:['OVERSEAS','JP'],conditions:'國外基本1%＋加碼2.5%無上限；加碼須同時完成：彰銀數位存款月平均餘額達NT$20,000、台灣Pay或Google Pay交易、電子帳單或彰銀帳戶自動扣繳；未完成任務僅1%'},
+          {plan:'行動支付登錄加碼',rate:3.5,cap:200,categories:['行動支付','一般消費'],payments:['LINE Pay','街口支付','Google Pay','悠遊付'],countries:['TW'],conditions:'須每月1日成功登錄，當月以指定錢包消費享額外3%加碼，每歸戶每月加碼上限NT$200，合計約3.5%'},
+          {plan:'國內指定通路任務加碼',rate:3,cap:500,categories:['超市量販','餐飲','百貨'],payments:['Google Pay'],countries:['TW'],conditions:'超市、量販、餐廳、指定25家百貨最高3%（基本0.5%＋加碼2.5%），國內加碼每月上限NT$500；加碼條件同國外三項任務'},
+          {plan:'國內一般消費',rate:0.5,cap:null,categories:['*'],countries:['TW'],conditions:'未完成任務、非指定通路之國內一般消費基本回饋0.5%無上限'}
+        ], lounge:null, transfer:null },
+      { id:'scsb-minions', bank:'上海商銀', name:'小小兵回饋卡', rewardType:'現金回饋', benefitExpiry:'2026-12-31',
+        officialUrl:'https://www.scsb.com.tw/content/card/card18.html', note:'國內1.234%、國外2.234%，六大影城最高12%，但每期總回饋上限NT$1,000。',
+        rules:[
+          {plan:'六大國內指定影城',rate:12,cap:200,categories:['一般消費'],merchants:['威秀','秀泰','新光影城','國賓影城'],countries:['TW'],conditions:'須已辦理上海商銀帳戶自動扣繳，於指定影城刷卡購票享12%（內含原回饋），每期每歸戶上限NT$200'},
+          {plan:'全球環球影城樂園',rate:10,cap:500,categories:['旅遊訂房','海外消費'],merchants:['UNIVERSAL STUDIO'],countries:['OVERSEAS','JP'],conditions:'交易商店名稱含「UNIVERSAL STUDIO」之一般消費享10%，每期帳單上限NT$500'},
+          {plan:'國外一般消費',rate:2.234,cap:1000,categories:['海外消費','一般消費'],countries:['OVERSEAS','JP'],conditions:'國外一般消費2.234%，每期帳單總回饋上限NT$1,000，未扣除國外交易手續費'},
+          {plan:'國內一般消費',rate:1.234,cap:1000,categories:['*'],countries:['TW'],conditions:'國內一般消費1.234%，每期帳單總回饋上限NT$1,000（與國外及指定通路合計）'}
+        ], lounge:null, transfer:null },
+      { id:'rakuten-panda-j', bank:'樂天信用卡', name:'樂天Panda J卡', rewardType:'現金回饋（刷卡金）', benefitExpiry:'2026-12-31',
+        officialUrl:'https://www.card.rakuten.com.tw/corp/ads/04.xhtml', note:'國內指定通路最高3%、日韓泰當地實體消費最高4%，一般消費國內0.5%、海外1.5%無上限。',
+        rules:[
+          {plan:'日韓泰當地實體消費',rate:4,cap:480,categories:['日本消費','海外消費'],payments:['實體刷卡'],countries:['OVERSEAS','JP'],conditions:'日本、韓國、泰國當地實體商店以當地幣別消費，海外基本1.5%＋加碼2.5%合計4%；加碼每期上限NT$300，超過後僅1.5%'},
+          {plan:'國內指定通路',rate:3,cap:300,categories:['行動支付','加油','旅遊訂房'],payments:['LINE Pay','街口支付'],merchants:['中油','全國加油站','中華航空','長榮航空','星宇航空'],countries:['TW'],conditions:'國內基本0.5%＋指定通路加碼2.5%合計3%，指定通路含LINE Pay、街口支付、指定航空、旅行社與加油站；加碼每期上限NT$250'},
+          {plan:'海外一般消費',rate:1.5,cap:null,categories:['海外消費','一般消費'],countries:['OVERSEAS','JP'],conditions:'海外一般消費1.5%無上限，未扣除國外交易手續費；歐洲經濟區實體商店等排除項目不適用'},
+          {plan:'國內一般消費',rate:0.5,cap:null,categories:['*'],countries:['TW'],conditions:'國內一般消費0.5%無上限；全聯/大全聯等排除項目不回饋'}
+        ], lounge:null, transfer:null }
+
     ]
   };
   root.CARD_DATA = DATA;
