@@ -271,3 +271,13 @@ test('encodeOwned / decodeOwned：往返、無效 id 與格式錯誤', () => {
   const notStrings = 'CC1.' + Buffer.from('[1,2]', 'utf8').toString('base64url');
   assert.equal(E.decodeOwned(notStrings, ids), null);
 });
+
+test('merchantOnly：商家限定規則僅類別相同不適用，命中關鍵字才適用', () => {
+  const dining = E.rankCards(DATA, [], { keyword: '', category: '餐飲', amount: 1000, country: 'TW', date: '2026-12-14' });
+  assert.ok(!dining.recommended.some((x) => x.card.id === 'dbs-funlife' && x.rate === 40));
+  const cinema = E.rankCards(DATA, [], { keyword: '威秀', category: '餐飲', amount: 1000, country: 'TW', date: '2026-12-14' });
+  assert.equal(cinema.recommended[0].card.id, 'dbs-funlife');
+  assert.equal(cinema.recommended[0].rate, 40);
+  const overseas = E.rankCards(DATA, [], { keyword: '', category: '海外消費', amount: 1000, country: 'OTHER', date: '2026-12-14' });
+  assert.ok(!overseas.recommended.some((x) => x.card.id === 'scsb-minions' && x.rate === 10));
+});

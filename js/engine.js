@@ -48,6 +48,8 @@
     const merchantHit = kw && merchants.some((m) => kw.includes(norm(m)) || norm(m).includes(kw));
     const catOk = cats.includes('*') || (q.category && cats.includes(q.category)) || merchantHit;
     if (!catOk) return false;
+    // 商家限定規則（如威秀6折、foodpanda平台）必須命中商家關鍵字，僅類別相同不適用
+    if (rule.merchantOnly && !merchantHit) return false;
     // 若規則限定商家且關鍵字明確不符、類別也只是一般消費，則不適用
     if (merchants.length && kw && !merchantHit && q.category === '一般消費') return false;
     // 付款方式
