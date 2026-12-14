@@ -37,7 +37,7 @@
   function setOwned(ids) { localStorage.setItem(LS_OWNED, JSON.stringify(ids)); updateOwnedCount(); }
   function updateOwnedCount() {
     const el = document.getElementById('ownedCountText');
-    if (el) el.textContent = `我的卡片（${getOwned().length}）`;
+    if (el) el.textContent = `（${getOwned().length}）`;
   }
   function getQuery() {
     try { return Object.assign(defaultQuery(), JSON.parse(localStorage.getItem(LS_QUERY) || '{}')); } catch { return defaultQuery(); }
@@ -62,12 +62,20 @@
 
   /* ---------- 選單抽屜 ---------- */
   const drawer = document.getElementById('drawer'), overlay = document.getElementById('drawerOverlay'), menuBtn = document.getElementById('menuBtn');
+  const desktopMq = window.matchMedia('(min-width:1180px)');
+  function syncScrollLock() {
+    document.body.classList.toggle('no-scroll',
+      (drawer.classList.contains('open') && !desktopMq.matches) || !!document.getElementById('sheetWrap'));
+  }
   function setDrawer(open) {
     drawer.classList.toggle('open', open);
-    drawer.setAttribute('aria-hidden', String(!open));
+    drawer.setAttribute('aria-hidden', String(!open && !desktopMq.matches));
     menuBtn.setAttribute('aria-expanded', String(open));
     overlay.hidden = !open;
+    syncScrollLock();
   }
+  if (desktopMq.addEventListener) desktopMq.addEventListener('change', () => setDrawer(false));
+  else if (desktopMq.addListener) desktopMq.addListener(() => setDrawer(false));
   menuBtn.addEventListener('click', () => setDrawer(!drawer.classList.contains('open')));
   document.getElementById('drawerClose').addEventListener('click', () => setDrawer(false));
   overlay.addEventListener('click', () => setDrawer(false));
@@ -139,7 +147,7 @@
   function sortBar(id) {
     return `<div class="sortbar" role="group" aria-label="排序方式">
       <span class="sort-label">${ic('sort')}排序</span>
-      <label class="sr-only" for="${id}Sort" style="position:absolute;left:-9999px">排序方式</label>
+      <label class="sr-only" for="${id}Sort">排序方式</label>
       <select id="${id}Sort" aria-label="排序方式">
         <option value="reward" ${sortState.key==='reward'?'selected':''}>預估回饋金額</option>
         <option value="rate" ${sortState.key==='rate'?'selected':''}>回饋率</option>
@@ -544,6 +552,7 @@
         <button class="btn secondary wide" id="sheetClose" style="margin-top:14px">取消</button>
       </div>`;
     document.body.appendChild(wrap);
+    syncScrollLock();
     const render = (kw) => {
       const items = [{ code: '', name: '全部國家' }, ...DATA.countries]
         .filter((c) => !kw || c.name.includes(kw));
@@ -560,7 +569,7 @@
     document.getElementById('sheetOverlay').addEventListener('click', closeSheet);
     document.getElementById('sheetSearch').focus();
   }
-  function closeSheet() { const w = document.getElementById('sheetWrap'); if (w) w.remove(); }
+  function closeSheet() { const w = document.getElementById('sheetWrap'); if (w) w.remove(); syncScrollLock(); }
 
   /* ---------- 國外專區 ---------- */
   function viewOverseas() {
@@ -675,6 +684,7 @@
     window.scrollTo({ top: 0 });
   }
   window.addEventListener('hashchange', route);
+  setDrawer(false);
   updateOwnedCount();
   route();
 })();
