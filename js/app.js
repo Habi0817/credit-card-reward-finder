@@ -2,6 +2,10 @@
    UI 改版：SVG 圖示、銀行色信用卡磚、排名徽章、Toast 提示 */
 (function () {
   const DATA = window.CARD_DATA, E = window.RewardEngine;
+  if (!DATA || !E) {
+    document.getElementById('app').innerHTML = '<div style="padding:32px 20px;text-align:center"><h2>頁面載入不完整</h2><p>可能是瀏覽器快取了舊版檔案。請按 Ctrl+Shift+R 強制重新整理；若仍出現，請清除此網站的快取後再試。</p><button onclick="location.reload(true)" style="padding:12px 28px;font-size:17px;border-radius:12px">重新載入</button></div>';
+    return;
+  }
   const LS_OWNED = 'ccFinder.owned.v1', LS_QUERY = 'ccFinder.query.v1';
   const app = document.getElementById('app');
   const today = () => new Date().toISOString().slice(0, 10);
