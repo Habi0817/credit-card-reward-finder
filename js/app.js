@@ -327,6 +327,46 @@
       <div class="cc-sub">${esc(c.rewardType)}</div>
     </div>`;
   }
+
+  /* 橫向捲動列（銀行篩選）：桌機拖曳、滾輪轉橫向、鍵盤焦點捲入 */
+  function enhanceHScroll(el) {
+    if (!el || el.dataset.hscroll) return;
+    el.dataset.hscroll = '1';
+    el.addEventListener('wheel', (e) => {
+      if (el.scrollWidth <= el.clientWidth) return;
+      if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+      const atStart = el.scrollLeft <= 0 && e.deltaY < 0;
+      const atEnd = el.scrollLeft >= el.scrollWidth - el.clientWidth - 1 && e.deltaY > 0;
+      if (atStart || atEnd) return;
+      e.preventDefault();
+      el.scrollLeft += e.deltaY;
+    }, { passive: false });
+    let drag = null, suppressClick = false;
+    el.addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'mouse' || e.button !== 0) return;
+      drag = { x: e.clientX, left: el.scrollLeft, moved: false };
+    });
+    el.addEventListener('pointermove', (e) => {
+      if (!drag) return;
+      const dx = e.clientX - drag.x;
+      if (!drag.moved && Math.abs(dx) > 5) { drag.moved = true; el.classList.add('dragging'); }
+      if (drag.moved) el.scrollLeft = drag.left - dx;
+    });
+    const endDrag = () => {
+      if (drag && drag.moved) { suppressClick = true; setTimeout(() => { suppressClick = false; }, 0); }
+      drag = null; el.classList.remove('dragging');
+    };
+    el.addEventListener('pointerup', endDrag);
+    el.addEventListener('pointercancel', endDrag);
+    el.addEventListener('pointerleave', endDrag);
+    el.addEventListener('click', (e) => {
+      if (suppressClick) { e.preventDefault(); e.stopPropagation(); suppressClick = false; }
+    }, true);
+    el.addEventListener('focusin', (e) => {
+      if (e.target.scrollIntoView) e.target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    });
+  }
+
   let bankFilterState = '';
   function viewCards() {
     const owned = getOwned();
@@ -356,6 +396,7 @@
       </div>
       <div id="catalog" class="catalog-grid" style="margin-top:8px"></div>
     </section></div>`;
+    enhanceHScroll(app.querySelector('.bank-chips'));
     const renderCatalog = () => {
       const kw = document.getElementById('cardSearch').value.trim().toLowerCase();
       const ownedNow = getOwned();
