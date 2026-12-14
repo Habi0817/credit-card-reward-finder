@@ -79,3 +79,195 @@ test('機場查詢只回傳已登錄卡', () => {
   const noCity = E.searchTransfer(DATA, ['hsbc-traveler'], { airport: '', city: '台南市' });
   assert.equal(noCity.length, 0);
 });
+
+// ---- 以下為新功能測試（inline fixture，不依賴真實 data.js） ----
+
+function fixtureCard(id, rules, extra) {
+  return Object.assign({
+    id, bank: '測試銀行', name: id, benefitExpiry: '2099-12-31',
+    officialUrl: 'https://example.com/', rules
+  }, extra || {});
+}
+function fixtureData(cards, extra) {
+  return Object.assign({
+    lastUpdated: '2026-01-01', payments: ['LINE Pay', '實體刷卡'],
+    categories: [], keywordMap: [], cards
+  }, extra || {});
+}
+const rule = (r) => Object.assign({ plan: '基本', rate: 1, cap: null, categories: ['*'], countries: ['*'], conditions: '' }, r);
+
+test('difficultyOf：推導、優先序與明確欄位覆寫', () => {
+  assert.deepEqual(E.difficultyOf({}), { label: '無腦刷', level: 0 });
+  assert.deepEqual(E.difficultyOf(null), { label: '無腦刷', level: 0 });
+  assert.deepEqual(E.difficultyOf({ plan: '需切換方案' }), { label: '需切換', level: 1 });
+  assert.deepEqual(E.difficultyOf({ conditions: '需登錄，限量名額搶完為止' }), { label: '需登錄', level: 2 });
+  assert.deepEqual(E.difficultyOf({ conditions: '刷滿門檻達標' }), { label: '需達標', level: 3 });
+  assert.deepEqual(E.difficultyOf({ conditions: '資產達標或完成任務' }), { label: '需達標', level: 3 });
+  assert.deepEqual(E.difficultyOf({ conditions: '新戶限定' }), { label: '限新戶', level: 4 });
+  // 最難者勝：限新戶 > 需達標 > 需登錄 > 需切換
+  assert.equal(E.difficultyOf({ plan: '切換方案', conditions: '新戶需登錄並刷滿' }).label, '限新戶');
+  assert.equal(E.difficultyOf({ plan: '切換方案', conditions: '需登錄且刷滿' }).label, '需達標');
+  assert.equal(E.difficultyOf({ plan: '切換方案', conditions: '需登錄' }).label, '需登錄');
+  // 明確欄位覆寫推導；不合法欄位則回退推導
+  assert.deepEqual(E.difficultyOf({ difficulty: '無腦刷', conditions: '新戶需登錄刷滿' }), { label: '無腦刷', level: 0 });
+  assert.deepEqual(E.difficultyOf({ difficulty: '需登錄', conditions: '' }), { label: '需登錄', level: 2 });
+  assert.deepEqual(E.difficultyOf({ difficulty: 'bogus', conditions: '需登錄' }), { label: '需登錄', level: 2 });
+});
+
+test('rankCards 新欄位與 expired 降級排序（owned 與 recommended）', () => {
+  const data = fixtureData([
+    fixtureCard('expired-high', [rule({ rate: 10 })], { benefitExpiry: '2020-01-01', verifiedAt: '2025-06-01' }),
+    fixtureCard('fresh-low', [rule({ rate: 1 })]),
+    fixtureCard('expired-rec', [rule({ rate: 9 })], { benefitExpiry: '2020-01-01' }),
+    fixtureCard('fresh-rec', [rule({ rate: 2 })])
+  ]);
+  const res = E.rankCards(data, ['expired-high', 'fresh-low'],
+    { keyword: '', category: '一般消費', amount: 1000, country: 'TW', date: '2026-12-14' }, 'rate', 'desc');
+  // 已過期即使回饋率最高也排在未過期之後
+  assert.deepEqual(res.owned.map((r) => r.card.id), ['fresh-low', 'expired-high']);
+  assert.deepEqual(res.recommended.map((r) => r.card.id), ['fresh-rec', 'expired-rec']);
+  const exp = res.owned[1];
+  assert.equal(exp.expired, true);
+  assert.equal(res.owned[0].expired, false);
+  assert.equal(exp.difficulty, '無腦刷');
+  assert.equal(exp.difficultyLevel, 0);
+  assert.equal(exp.verifiedAt, '2025-06-01'); // card.verifiedAt 優先
+  assert.equal(res.owned[0].verifiedAt, '2026-01-01'); // 後備 data.lastUpdated
+  assert.equal(exp.fxFee, 0);
+  assert.equal(exp.fxFeeRate, 0);
+  assert.equal(exp.netReward, exp.reward);
+  // 查詢日期在到期日之前（或當天）不算過期
+  const before = E.rankCards(data, ['expired-high'],
+    { keyword: '', category: '一般消費', amount: 1000, country: 'TW', date: '2020-01-01' });
+  assert.equal(before.owned[0].expired, false);
+  // data.verifiedAt 優先於 data.lastUpdated
+  const data2 = fixtureData([fixtureCard('a', [rule({})])], { verifiedAt: '2026-02-02' });
+  const r2 = E.rankCards(data2, ['a'], { category: '一般消費', amount: 100, country: 'TW', date: '2026-12-14' });
+  assert.equal(r2.owned[0].verifiedAt, '2026-02-02');
+});
+
+test('easy 排序：難度優先，其次 netReward；缺欄位項目不爆', () => {
+  const data = fixtureData([
+    fixtureCard('hard-rich', [rule({ rate: 10, conditions: '新戶限定' })]),
+    fixtureCard('easy-poor', [rule({ rate: 1 })]),
+    fixtureCard('easy-rich', [rule({ rate: 3 })]),
+    fixtureCard('switch-mid', [rule({ rate: 5, plan: '切換方案' })])
+  ]);
+  const res = E.rankCards(data, ['hard-rich', 'easy-poor', 'easy-rich', 'switch-mid'],
+    { category: '一般消費', amount: 1000, country: 'TW', date: '2026-12-14' }, 'easy', 'desc');
+  assert.deepEqual(res.owned.map((r) => r.card.id), ['easy-rich', 'easy-poor', 'switch-mid', 'hard-rich']);
+  assert.deepEqual(res.owned.map((r) => r.difficulty), ['無腦刷', '無腦刷', '需切換', '限新戶']);
+  // sortResults 對缺少新欄位的舊式項目給預設值
+  const legacy = E.sortResults([{ reward: 10, rate: 1 }, { reward: 50, rate: 5 }], 'easy', 'desc');
+  assert.deepEqual(legacy.map((x) => x.reward), [50, 10]);
+  const legacyReward = E.sortResults([{ reward: 10, rate: 1 }, { reward: 50, rate: 5 }], 'reward', 'desc');
+  assert.deepEqual(legacyReward.map((x) => x.reward), [50, 10]);
+});
+
+test('海外手續費與 netReward：預設 1.5%、覆寫與免手續費', () => {
+  const overseas = (r) => rule(Object.assign({ rate: 3, categories: ['海外消費'], countries: ['OVERSEAS'] }, r));
+  const data = fixtureData([
+    fixtureCard('fx-default', [overseas({})]),
+    fixtureCard('fx-waived-text', [overseas({ conditions: '免1.5%國外交易服務費' })]),
+    fixtureCard('fx-waived-flag', [overseas({ fxFeeWaived: true })]),
+    fixtureCard('fx-card-rate', [overseas({})], { fxFee: 1 }),
+    fixtureCard('fx-rule-rate', [overseas({ fxFee: 0.5 })], { fxFee: 1 })
+  ]);
+  const res = E.rankCards(data, ['fx-default', 'fx-waived-text', 'fx-waived-flag', 'fx-card-rate', 'fx-rule-rate'],
+    { category: '海外消費', amount: 10000, country: 'US', date: '2026-12-14' }, 'reward', 'desc');
+  const byId = Object.fromEntries(res.owned.map((r) => [r.card.id, r]));
+  assert.equal(byId['fx-default'].reward, 300);
+  assert.equal(byId['fx-default'].fxFeeRate, 1.5);
+  assert.equal(byId['fx-default'].fxFee, 150);
+  assert.equal(byId['fx-default'].netReward, 150);
+  assert.equal(byId['fx-waived-text'].fxFee, 0);
+  assert.equal(byId['fx-waived-text'].netReward, 300);
+  assert.equal(byId['fx-waived-flag'].fxFeeRate, 0);
+  assert.equal(byId['fx-card-rate'].fxFee, 100);
+  assert.equal(byId['fx-rule-rate'].fxFee, 50); // rule.fxFee 優先於 card.fxFee
+  // reward 排序以 netReward 為準：免手續費者排在預設手續費者之前
+  const ids = res.owned.map((r) => r.card.id);
+  assert.ok(ids.indexOf('fx-waived-text') < ids.indexOf('fx-default'));
+  // 國內消費無手續費
+  const domestic = E.bestForCard(fixtureCard('d', [rule({ rate: 3 })]),
+    { category: '一般消費', amount: 10000, country: 'TW', date: '2026-12-14' });
+  assert.equal(domestic.fxFee, 0);
+  assert.equal(domestic.netReward, domestic.reward);
+  // bestForCard 舊呼叫（無 data）仍可用
+  assert.equal(domestic.verifiedAt, null);
+});
+
+test('portfolioAnalysis：覆蓋、缺口、付款方式與推薦', () => {
+  const data = fixtureData([
+    // 已登錄：餐飲 LINE Pay 2.5%、其餘一般 1%
+    fixtureCard('owned', [
+      rule({ rate: 2.5, categories: ['餐飲'], payments: ['LINE Pay'] }),
+      rule({ rate: 1, categories: ['*'] })
+    ]),
+    // 已登錄但已過期：不應計入覆蓋
+    fixtureCard('owned-expired', [rule({ rate: 9, categories: ['*'] })], { benefitExpiry: '2020-01-01' }),
+    // 未登錄候選：網購 5%（補缺口）、餐飲 3%（小幅改善）
+    fixtureCard('cand-shop', [
+      rule({ rate: 5, categories: ['網購'] }),
+      rule({ rate: 3, categories: ['餐飲'] })
+    ]),
+    // 未登錄候選：超商 4%
+    fixtureCard('cand-store', [rule({ rate: 4, categories: ['超商'] })]),
+    // 未登錄但已過期：不應被推薦
+    fixtureCard('cand-expired', [rule({ rate: 9, categories: ['*'] })], { benefitExpiry: '2020-01-01' })
+  ]);
+  const res = E.portfolioAnalysis(data, ['owned', 'owned-expired'], 1000);
+  assert.equal(res.amount, 1000);
+  assert.equal(res.coverage.length, 15);
+  const cov = Object.fromEntries(res.coverage.map((c) => [c.category, c]));
+  assert.equal(cov['餐飲'].best.rate, 2.5);
+  assert.equal(cov['餐飲'].best.payment, 'LINE Pay'); // 試遍付款方式後記錄所用者
+  assert.equal(cov['餐飲'].gap, false);
+  assert.equal(cov['網購'].best.rate, 1); // 過期卡的 9% 未計入
+  assert.equal(cov['網購'].gap, true); // rate < 2
+  assert.ok(cov['海外消費'].best); // 海外以 US 情境計算，'*' 規則適用
+  assert.ok(cov['日本消費'].best);
+  // 推薦：cand-shop 補網購缺口（權重 x2）分數最高；過期卡不入列；最多 3 張
+  assert.ok(res.recommendations.length >= 1 && res.recommendations.length <= 3);
+  assert.equal(res.recommendations[0].card.id, 'cand-shop');
+  assert.ok(res.recommendations[0].score > 0);
+  assert.ok(!res.recommendations.some((r) => r.card.id === 'cand-expired'));
+  const shopImprove = res.recommendations[0].improves.find((i) => i.category === '網購');
+  assert.deepEqual(shopImprove, { category: '網購', fromRate: 1, toRate: 5 });
+  const diningImprove = res.recommendations[0].improves.find((i) => i.category === '餐飲');
+  assert.deepEqual(diningImprove, { category: '餐飲', fromRate: 2.5, toRate: 3 });
+  // 無已登錄卡：全部缺口、best 為 null
+  const empty = E.portfolioAnalysis(data, []);
+  assert.equal(empty.amount, 1000); // 預設金額
+  assert.ok(empty.coverage.every((c) => c.best === null && c.gap === true));
+  assert.ok(empty.recommendations.length > 0);
+});
+
+test('encodeOwned / decodeOwned：往返、無效 id 與格式錯誤', () => {
+  const ids = ['taishin-richart', 'cathay-cube', 'esun-ubear'];
+  const code = E.encodeOwned(ids);
+  assert.match(code, /^CC1\.[A-Za-z0-9_-]+$/);
+  assert.deepEqual(E.decodeOwned(code, ids), { ids, invalid: [] });
+  // 未知 id 分到 invalid、去重、保留順序
+  const mixed = E.encodeOwned(['a-card', 'unknown-1', 'b-card', 'a-card', 'unknown-1']);
+  assert.deepEqual(E.decodeOwned(mixed, ['a-card', 'b-card']),
+    { ids: ['a-card', 'b-card'], invalid: ['unknown-1'] });
+  // 空清單往返
+  assert.deepEqual(E.decodeOwned(E.encodeOwned([]), []), { ids: [], invalid: [] });
+  // 無前綴與前後空白皆可解
+  assert.deepEqual(E.decodeOwned('  ' + code.slice(4) + '\n', ids), { ids, invalid: [] });
+  assert.deepEqual(E.decodeOwned(' ' + code + ' ', ids), { ids, invalid: [] });
+  // validIds 省略時全部有效
+  assert.deepEqual(E.decodeOwned(code), { ids, invalid: [] });
+  // 格式錯誤回傳 null
+  assert.equal(E.decodeOwned('CC1.!!!', ids), null);
+  assert.equal(E.decodeOwned('CC1.', ids), null);
+  assert.equal(E.decodeOwned('', ids), null);
+  assert.equal(E.decodeOwned(null, ids), null);
+  assert.equal(E.decodeOwned(123, ids), null);
+  // 合法 base64url 但內容不是字串陣列
+  const notArray = 'CC1.' + Buffer.from('{"a":1}', 'utf8').toString('base64url');
+  assert.equal(E.decodeOwned(notArray, ids), null);
+  const notStrings = 'CC1.' + Buffer.from('[1,2]', 'utf8').toString('base64url');
+  assert.equal(E.decodeOwned(notStrings, ids), null);
+});

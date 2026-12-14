@@ -1,6 +1,7 @@
 /* 排名引擎：純函式，可在瀏覽器與 Node 測試中共用 */
 (function (root) {
   function norm(s) { return String(s || '').trim().toLowerCase(); }
+  function todayISO() { return new Date().toISOString().slice(0, 10); }
 
   // 由關鍵字推測類別
   function guessCategory(keyword, data) {
@@ -10,6 +11,27 @@
       if (item.keys.some((key) => k.includes(norm(key)) || norm(key).includes(k))) return item.category;
     }
     return null;
+  }
+
+  // 取得難度：無腦刷0 / 需切換1 / 需登錄2 / 需達標3 / 限新戶4
+  // rule.difficulty 為合法標籤（或 0~4 整數）時以該欄位為準；否則由 plan + conditions 推導，
+  // 多種條件並存時以最難者為準：限新戶 > 需達標 > 需登錄 > 需切換 > 無腦刷。
+  const DIFFICULTY_LABELS = ['無腦刷', '需切換', '需登錄', '需達標', '限新戶'];
+  function difficultyOf(rule) {
+    const r = rule || {};
+    if (typeof r.difficulty === 'string' && DIFFICULTY_LABELS.includes(r.difficulty)) {
+      return { label: r.difficulty, level: DIFFICULTY_LABELS.indexOf(r.difficulty) };
+    }
+    if (Number.isInteger(r.difficulty) && r.difficulty >= 0 && r.difficulty < DIFFICULTY_LABELS.length) {
+      return { label: DIFFICULTY_LABELS[r.difficulty], level: r.difficulty };
+    }
+    const text = [r.plan, r.conditions].filter(Boolean).join(' ');
+    let level = 0;
+    if (/切換|方案/.test(text)) level = Math.max(level, 1);
+    if (/登錄|搶|名額|限量/.test(text)) level = Math.max(level, 2);
+    if (/刷滿|達標|門檻|資產|任務|訂閱/.test(text)) level = Math.max(level, 3);
+    if (/新戶/.test(text)) level = Math.max(level, 4);
+    return { label: DIFFICULTY_LABELS[level], level };
   }
 
   function ruleMatches(rule, q) {
@@ -52,31 +74,75 @@
     return { raw: Math.round(raw), reward: Math.round(capped), capped: rule.cap != null && raw > rule.cap };
   }
 
-  // 為一張卡挑出此情境最佳規則
-  function bestForCard(card, q) {
-    const matches = (card.rules || []).filter((r) => ruleMatches(r, q));
+  // 海外交易手續費率（%）：國外消費預設 1.5%，可由 rule.fxFee / card.fxFee 覆寫，
+  // fxFeeWaived 旗標或 conditions 寫明免手續費時為 0；國內消費一律 0。
+  const FX_WAIVED_RE = /免.*(國外交易服務費|海外交易手續費|手續費)/;
+  function fxFeeRateOf(card, rule, q) {
+    if (!q.country || q.country === 'TW') return 0;
+    if (rule.fxFeeWaived || card.fxFeeWaived) return 0;
+    if (FX_WAIVED_RE.test(String(rule.conditions || ''))) return 0;
+    const rate = rule.fxFee != null ? rule.fxFee : (card.fxFee != null ? card.fxFee : 1.5);
+    return Number(rate) || 0;
+  }
+
+  // 為一張卡挑出此情境最佳規則（以扣除海外手續費後的 netReward 為準，國內等同 reward）。
+  // data 為選填（提供 verifiedAt / lastUpdated 後備值），舊呼叫 bestForCard(card, q) 仍可用。
+  function bestForCard(card, q, data) {
+    const query = q || {};
+    const matches = (card.rules || []).filter((r) => ruleMatches(r, query));
     if (!matches.length) return null;
+    const refDate = /^\d{4}-\d{2}-\d{2}/.test(query.date || '') ? query.date : todayISO();
+    const expired = card.benefitExpiry ? refDate > card.benefitExpiry : false;
+    const verifiedAt = card.verifiedAt || (data && (data.verifiedAt || data.lastUpdated)) || null;
     let best = null;
     for (const rule of matches) {
-      const est = estimate(rule, q.amount);
-      const cand = { card, rule, rate: rule.rate, cap: rule.cap, reward: est.reward, rawReward: est.raw, capped: est.capped, expiry: card.benefitExpiry };
-      if (!best || cand.reward > best.reward || (cand.reward === best.reward && cand.rate > best.rate)) best = cand;
+      const est = estimate(rule, query.amount);
+      const fxFeeRate = fxFeeRateOf(card, rule, query);
+      const fxFee = Math.round((query.amount || 0) * fxFeeRate / 100);
+      const diff = difficultyOf(rule);
+      const cand = {
+        card, rule, rate: rule.rate, cap: rule.cap, reward: est.reward, rawReward: est.raw,
+        capped: est.capped, expiry: card.benefitExpiry,
+        expired, difficulty: diff.label, difficultyLevel: diff.level, verifiedAt,
+        fxFee, fxFeeRate, netReward: est.reward - fxFee, payment: query.payment || ''
+      };
+      if (!best || cand.netReward > best.netReward ||
+          (cand.netReward === best.netReward && cand.reward > best.reward) ||
+          (cand.netReward === best.netReward && cand.reward === best.reward && cand.rate > best.rate)) best = cand;
     }
     return best;
   }
 
+  // 排序：已過期（expired）一律排在未過期之後，不受 sortKey / dir 影響。
+  // sortKey: 'reward'（以 netReward 計）/ 'rate' / 'cap' / 'expiry' / 'easy'
+  // 'easy'：難度低優先，其次 netReward 高、rate 高；忽略 dir（永遠最容易優先）。
+  // 項目缺少新欄位時以預設值處理（expired=false、difficultyLevel 由 rule 推導或 0、netReward=reward）。
   function sortResults(list, sortKey, dir) {
     const mul = dir === 'asc' ? 1 : -1;
+    const net = (x) => (x.netReward != null ? x.netReward : (x.reward || 0));
+    const rew = (x) => (x.reward != null ? x.reward : net(x));
+    const rate = (x) => x.rate || 0;
+    const diffLevel = (x) => {
+      if (x.difficultyLevel != null) return x.difficultyLevel;
+      if (x.difficulty && DIFFICULTY_LABELS.includes(x.difficulty)) return DIFFICULTY_LABELS.indexOf(x.difficulty);
+      if (x.rule) return difficultyOf(x.rule).level;
+      return 0;
+    };
     const val = (x) => {
-      if (sortKey === 'rate') return x.rate;
+      if (sortKey === 'rate') return rate(x);
       if (sortKey === 'cap') return x.cap == null ? Number.POSITIVE_INFINITY : x.cap;
       if (sortKey === 'expiry') return x.expiry ? new Date(x.expiry).getTime() : 0;
-      return x.reward;
+      return net(x); // 'reward' 與預設
     };
     return [...list].sort((a, b) => {
+      const expDiff = (a.expired ? 1 : 0) - (b.expired ? 1 : 0);
+      if (expDiff !== 0) return expDiff;
+      if (sortKey === 'easy') {
+        return diffLevel(a) - diffLevel(b) || net(b) - net(a) || rate(b) - rate(a);
+      }
       const d = (val(a) - val(b)) * mul;
       if (d !== 0) return d;
-      return b.reward - a.reward || b.rate - a.rate;
+      return net(b) - net(a) || rew(b) - rew(a) || rate(b) - rate(a);
     });
   }
 
@@ -92,7 +158,7 @@
     const ownedSet = new Set(ownedIds || []);
     const owned = [], others = [];
     for (const card of data.cards) {
-      const r = bestForCard(card, q);
+      const r = bestForCard(card, q, data);
       if (!r) continue;
       (ownedSet.has(card.id) ? owned : others).push(r);
     }
@@ -104,7 +170,7 @@
   }
 
   function daysUntil(dateStr, todayStr) {
-    const a = new Date((todayStr || new Date().toISOString().slice(0, 10)) + 'T12:00:00');
+    const a = new Date((todayStr || todayISO()) + 'T12:00:00');
     const b = new Date(dateStr + 'T12:00:00');
     return Math.round((b - a) / 86400000);
   }
@@ -148,7 +214,122 @@
     });
   }
 
-  const api = { guessCategory, ruleMatches, estimate, bestForCard, sortResults, rankCards, daysUntil, expiringCards, searchLounge, searchTransfer };
+  // 卡片組合分析：逐類別看已登錄卡最佳回饋（逐一試所有付款方式，取 netReward 最高者），
+  // 標出缺口（無可用卡或最佳 rate < 2%），並推薦最能補強組合的未登錄卡（最多 3 張）。
+  const PORTFOLIO_CATEGORIES = ['餐飲', '網購', '超商', '超市量販', '交通', '加油', '旅遊訂房', '外送', '行動支付', '百貨', '藥妝', '影音訂閱', '海外消費', '日本消費', '一般消費'];
+  function portfolioAnalysis(data, ownedIds, amount) {
+    const amt = amount == null ? 1000 : amount;
+    const today = todayISO();
+    const ownedSet = new Set(ownedIds || []);
+    const payments = ['', ...((data && data.payments) || [])];
+    const isExpiredCard = (c) => !!(c.benefitExpiry && c.benefitExpiry < today);
+    const countryOf = (category) => category === '海外消費' ? 'US' : (category === '日本消費' ? 'JP' : 'TW');
+
+    // 單卡在某類別、試遍付款方式後的最佳結果（best.payment 為所用付款方式，'' 表示不限）
+    function bestAcrossPayments(card, category) {
+      let best = null;
+      for (const payment of payments) {
+        const r = bestForCard(card, { keyword: '', category, payment, amount: amt, country: countryOf(category), date: '' }, data);
+        if (!r) continue;
+        if (!best || r.netReward > best.netReward ||
+            (r.netReward === best.netReward && r.rate > best.rate)) best = r;
+      }
+      return best;
+    }
+
+    const ownedCards = (data.cards || []).filter((c) => ownedSet.has(c.id) && !isExpiredCard(c));
+    const coverage = PORTFOLIO_CATEGORIES.map((category) => {
+      let best = null;
+      for (const card of ownedCards) {
+        const r = bestAcrossPayments(card, category);
+        if (!r) continue;
+        if (!best || r.netReward > best.netReward ||
+            (r.netReward === best.netReward && r.rate > best.rate)) best = r;
+      }
+      return { category, best, gap: !best || best.rate < 2 };
+    });
+
+    const recommendations = [];
+    for (const card of data.cards || []) {
+      if (ownedSet.has(card.id) || isExpiredCard(card)) continue;
+      let score = 0;
+      const improves = [];
+      for (const cov of coverage) {
+        const cand = bestAcrossPayments(card, cov.category);
+        const candRate = cand ? cand.rate : 0;
+        const curRate = cov.best ? cov.best.rate : 0;
+        const gain = Math.max(0, candRate - curRate);
+        if (gain > 0) score += gain * (cov.gap ? 2 : 1);
+        if (candRate - curRate >= 0.5) improves.push({ category: cov.category, fromRate: curRate, toRate: candRate });
+      }
+      if (score > 0) recommendations.push({ card, score: Math.round(score * 100) / 100, improves });
+    }
+    recommendations.sort((a, b) => b.score - a.score || b.improves.length - a.improves.length ||
+      String(a.card.id).localeCompare(String(b.card.id)));
+
+    return { amount: amt, coverage, recommendations: recommendations.slice(0, 3) };
+  }
+
+  // 已登錄卡備份碼：'CC1.' + base64url(JSON 陣列 of id)，瀏覽器與 Node 皆可。
+  function utf8ToBase64Url(str) {
+    let b64;
+    if (typeof Buffer !== 'undefined') {
+      b64 = Buffer.from(str, 'utf8').toString('base64');
+    } else if (typeof TextEncoder !== 'undefined') {
+      const bytes = new TextEncoder().encode(str);
+      let bin = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) {
+        bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+      }
+      b64 = btoa(bin);
+    } else {
+      b64 = btoa(unescape(encodeURIComponent(str)));
+    }
+    return b64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  function base64UrlToUtf8(payload) {
+    const b64 = payload.replace(/-/g, '+').replace(/_/g, '/') +
+      '='.repeat((4 - payload.length % 4) % 4);
+    if (typeof Buffer !== 'undefined') return Buffer.from(b64, 'base64').toString('utf8');
+    const bin = atob(b64);
+    if (typeof TextDecoder !== 'undefined') {
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return new TextDecoder().decode(bytes);
+    }
+    return decodeURIComponent(escape(bin));
+  }
+
+  function encodeOwned(ids) {
+    const list = (Array.isArray(ids) ? ids : []).map((id) => String(id));
+    return 'CC1.' + utf8ToBase64Url(JSON.stringify(list));
+  }
+
+  // 回傳 { ids: [有效 id], invalid: [未知 id] }（皆去重、保留順序）；格式錯誤回傳 null。
+  // 前綴 'CC1.' 為正式格式，但無前綴時仍嘗試解碼；validIds 省略時全部視為有效。
+  function decodeOwned(code, validIds) {
+    if (typeof code !== 'string') return null;
+    let payload = code.replace(/\s+/g, '');
+    if (payload.startsWith('CC1.')) payload = payload.slice(4);
+    if (!payload || !/^[A-Za-z0-9_-]+$/.test(payload) || payload.length % 4 === 1) return null;
+    let parsed;
+    try {
+      parsed = JSON.parse(base64UrlToUtf8(payload));
+    } catch (e) {
+      return null;
+    }
+    if (!Array.isArray(parsed) || !parsed.every((id) => typeof id === 'string')) return null;
+    const validSet = validIds == null ? null : new Set(validIds);
+    const ids = [], invalid = [];
+    for (const id of parsed) {
+      const bucket = (!validSet || validSet.has(id)) ? ids : invalid;
+      if (!bucket.includes(id)) bucket.push(id);
+    }
+    return { ids, invalid };
+  }
+
+  const api = { guessCategory, ruleMatches, estimate, bestForCard, sortResults, rankCards, daysUntil, expiringCards, searchLounge, searchTransfer, difficultyOf, portfolioAnalysis, encodeOwned, decodeOwned };
   root.RewardEngine = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

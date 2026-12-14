@@ -4,12 +4,30 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>刷哪張？信用卡回饋判斷工具</title>
-<meta name="description" content="登錄自己的信用卡，依消費情境找出回饋最高的一張；含機場貴賓室、機場接送、日本與海外專區、權益到期提醒。">
+<meta name="description" content="台灣信用卡回饋判斷工具：不記名登錄自己的信用卡，依店家、平台、付款方式與金額找出回饋最高的一張，含需切換／登錄難度標示、海外淨回饋（扣國外手續費）、機場貴賓室與接送、日本專區、權益到期提醒與我的組合分析。">
+<meta property="og:title" content="刷哪張？台灣信用卡回饋判斷工具">
+<meta property="og:description" content="登錄自己的卡，輸入店家和金額，立刻知道刷哪張最划算；含海外淨回饋、組合缺口分析與權益到期提醒。">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://habi0817.github.io/credit-card-reward-finder/">
+<meta property="og:locale" content="zh_TW">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="刷哪張？台灣信用卡回饋判斷工具">
+<meta name="twitter:description" content="登錄自己的卡，輸入店家和金額，立刻知道刷哪張最划算。">
+<link rel="canonical" href="https://habi0817.github.io/credit-card-reward-finder/">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="刷卡回饋">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"台灣信用卡回饋判斷工具","alternateName":"刷哪張？信用卡回饋判斷","url":"https://habi0817.github.io/credit-card-reward-finder/","applicationCategory":"FinanceApplication","operatingSystem":"Any","inLanguage":"zh-Hant-TW","description":"不記名登錄自己的信用卡，依消費情境找出回饋最高的一張，含海外淨回饋、機場權益、權益到期提醒與組合分析。","offers":{"@type":"Offer","price":"0","priceCurrency":"TWD"}}
+</script>
 <meta name="theme-color" content="#0b1226">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;800;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/styles.css?v=20261214d">
+<link rel="stylesheet" href="css/styles.css?v=20261214f">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%234f46e5'/%3E%3Cstop offset='1' stop-color='%2306b6a4'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='14' fill='url(%23g)'/%3E%3Crect x='10' y='20' width='44' height='28' rx='5' fill='none' stroke='white' stroke-width='4'/%3E%3Cpath d='M10 29h44' stroke='white' stroke-width='4'/%3E%3C/svg%3E">
 </head>
 <body>
@@ -40,6 +58,12 @@
     <symbol id="i-trophy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 5H4a1 1 0 0 0-1 1c0 2.2 1.8 4 4 4M17 5h3a1 1 0 0 1 1 1c0 2.2-1.8 4-4 4"/></symbol>
     <symbol id="i-yen" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4l6 7 6-7M12 11v9M8.5 14h7M8.5 17h7"/></symbol>
     <symbol id="i-swap" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h13M14 4.5L17.5 8 14 11.5M20 16H7M10 12.5L6.5 16l3.5 3.5"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></symbol>
+    <symbol id="i-share" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="12" r="3"/><circle cx="18" cy="5" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 10.6l6.8-4.2M8.6 13.4l6.8 4.2"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M6.5 10.5L12 16l5.5-5.5M4 20h16"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3M6.5 7.5L12 2l5.5 5.5M4 20h16"/></symbol>
+    <symbol id="i-flag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4h11l-2.5 4L16 12H5"/></symbol>
   </defs>
 </svg>
 
@@ -68,6 +92,7 @@
   <a href="#home"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg>首頁快速查詢</a>
   <a href="#cards"><svg class="ic" aria-hidden="true"><use href="#i-card"/></svg>我的卡片（登錄）</a>
   <a href="#results"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>查詢結果</a>
+  <a href="#/portfolio"><svg class="ic" aria-hidden="true"><use href="#i-chart"/></svg>我的組合分析</a>
   <a href="#airport"><svg class="ic" aria-hidden="true"><use href="#i-plane"/></svg>機場貴賓室／接送</a>
   <a href="#overseas"><svg class="ic" aria-hidden="true"><use href="#i-globe"/></svg>國外專區（日本／其他）</a>
   <a href="#expiry"><svg class="ic" aria-hidden="true"><use href="#i-bell"/></svg>權益到期提醒</a>
@@ -92,10 +117,11 @@
 <footer class="footer">
   <p id="dataMeta"></p>
   <p>本工具與各銀行無合作關係；回饋與權益一律依各銀行官網公告為準。</p>
+  <p><a href="https://github.com/Habi0817/credit-card-reward-finder/issues/new?title=%E8%B3%87%E6%96%99%E5%9B%9E%E5%A0%B1&body=%E8%AB%8B%E8%AA%AA%E6%98%8E%E5%93%AA%E5%BC%B5%E5%8D%A1%E3%80%81%E5%93%AA%E9%A0%85%E8%B3%87%E6%96%99%E6%9C%89%E8%AA%A4%EF%BC%8C%E4%B8%A6%E9%99%84%E4%B8%8A%E9%8A%80%E8%A1%8C%E5%AE%98%E7%B6%B2%E9%80%A3%E7%B5%90%E3%80%82" target="_blank" rel="noopener">資料有誤？回報給我們</a></p>
 </footer>
 
-<script src="js/data.js?v=20261214d"></script>
-<script src="js/engine.js?v=20261214d"></script>
-<script src="js/app.js?v=20261214d"></script>
+<script src="js/data.js?v=20261214f"></script>
+<script src="js/engine.js?v=20261214f"></script>
+<script src="js/app.js?v=20261214f"></script>
 </body>
 </html>

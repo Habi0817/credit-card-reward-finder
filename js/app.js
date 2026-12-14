@@ -13,6 +13,94 @@
   const money = (n) => 'NT$' + Number(n || 0).toLocaleString('zh-Hant-TW');
   const ic = (name, cls) => `<svg class="ic ${cls || ''}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 
+  /* ---------- 資料日期／難度／到期／年費（新引擎欄位，缺欄位時 fallback） ---------- */
+  const dataDate = () => DATA.verifiedAt || DATA.lastUpdated || '';
+  const cardVerifiedAt = (c, r) => (r && r.verifiedAt) || (c && c.verifiedAt) || DATA.verifiedAt || DATA.lastUpdated || '';
+  const DIFF_LEVEL = { '無腦刷': 0, '需切換': 1, '需登錄': 2, '需達標': 3, '限新戶': 4 };
+  const DIFF_CLASS = { '無腦刷': 'diff-easy', '需切換': 'diff-switch', '需登錄': 'diff-amber', '需達標': 'diff-amber', '限新戶': 'diff-new' };
+  function difficultyOf(r) {
+    if (r && r.difficulty) return r.difficulty;
+    const rule = (r && r.rule) || {};
+    const text = [rule.conditions, rule.plan, r && r.card && r.card.note].filter(Boolean).join(' ');
+    if (/新戶/.test(text)) return '限新戶';
+    if (/登錄/.test(text)) return '需登錄';
+    if (/達標|任務|門檻|刷滿|消費滿|資產/.test(text)) return '需達標';
+    if (rule.plan && rule.plan !== '一般消費') return '需切換';
+    return '無腦刷';
+  }
+  const difficultyLevelOf = (r) => (r && typeof r.difficultyLevel === 'number') ? r.difficultyLevel : (DIFF_LEVEL[difficultyOf(r)] ?? 0);
+  function isExpired(r, q) {
+    if (r && typeof r.expired === 'boolean') return r.expired;
+    const c = r && r.card ? r.card : r;
+    if (!c || !c.benefitExpiry) return false;
+    return c.benefitExpiry < ((q && q.date) || today());
+  }
+  function annualFeeText(c) {
+    if (!c || c.annualFee == null || c.annualFee === '') return '';
+    const fee = Number(c.annualFee);
+    if (isNaN(fee)) return '';
+    const base = fee === 0 ? '免年費' : '年費 ' + money(fee);
+    return c.annualFeeNote ? `${base}（${c.annualFeeNote}）` : base;
+  }
+  function feedbackUrl(c, page) {
+    const title = `資料回報：${c.bank} ${c.name}`;
+    const body = ['請說明哪項資料有誤，並附上銀行官網連結，謝謝！', '',
+      `卡片：${c.bank} ${c.name}`, `查證日期：${cardVerifiedAt(c) || '未標示'}`,
+      `回報頁面：${page || location.hash || '#home'}`, `目前官方連結：${c.officialUrl || ''}`].join('\n');
+    return 'https://github.com/Habi0817/credit-card-reward-finder/issues/new?title=' +
+      encodeURIComponent(title) + '&body=' + encodeURIComponent(body);
+  }
+  const feedbackLink = (c, page) =>
+    `<a class="feedback-link" href="${esc(feedbackUrl(c, page))}" target="_blank" rel="noopener">${ic('flag')}資料有誤？</a>`;
+
+  /* ---------- 備份碼（優先用引擎，缺 API 時本機 fallback） ---------- */
+  function encodeOwned(ids) {
+    if (typeof E.encodeOwned === 'function') return E.encodeOwned(ids);
+    const json = JSON.stringify(ids || []);
+    return 'CC1.' + btoa(unescape(encodeURIComponent(json))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  function decodeOwned(code) {
+    const validIds = DATA.cards.map((c) => c.id);
+    if (typeof E.decodeOwned === 'function') return E.decodeOwned(code, validIds);
+    try {
+      const raw = String(code || '').trim();
+      if (!raw.startsWith('CC1.')) return null;
+      const b64 = raw.slice(4).replace(/-/g, '+').replace(/_/g, '/');
+      const ids = JSON.parse(decodeURIComponent(escape(atob(b64))));
+      if (!Array.isArray(ids)) return null;
+      const valid = new Set(validIds);
+      return { ids: ids.filter((id) => valid.has(id)), invalid: ids.filter((id) => !valid.has(id)) };
+    } catch { return null; }
+  }
+  async function copyText(text, fallbackEl) {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(text); return true; }
+      throw new Error('no clipboard');
+    } catch {
+      if (fallbackEl) { fallbackEl.focus(); fallbackEl.select(); try { return document.execCommand('copy'); } catch { return false; } }
+      return false;
+    }
+  }
+  /* ---------- 分享連結 ---------- */
+  function shareUrlFor(q) {
+    const params = new URLSearchParams({
+      k: q.keyword || '', c: q.category || '', p: q.payment || '',
+      a: String(q.amount || 1000), country: q.country || 'TW', d: q.date || today(), cur: q.currency || 'TWD'
+    });
+    return location.origin + location.pathname + '#/results?' + params.toString();
+  }
+  function queryFromParams(params) {
+    const q = defaultQuery();
+    if (params.has('k')) q.keyword = params.get('k') || '';
+    if (params.has('c') && DATA.categories.includes(params.get('c'))) q.category = params.get('c');
+    if (params.has('p') && DATA.payments.includes(params.get('p'))) q.payment = params.get('p');
+    if (params.has('a')) q.amount = Math.max(1, Number(params.get('a')) || 1000);
+    if (params.has('country') && DATA.countries.some((x) => x.code === params.get('country'))) q.country = params.get('country');
+    if (params.has('d') && /^\d{4}-\d{2}-\d{2}$/.test(params.get('d'))) q.date = params.get('d');
+    if (params.has('cur')) q.currency = params.get('cur') || q.currency;
+    return q;
+  }
+
   /* 各銀行品牌漸層（CSS 信用卡磚用） */
   const BANK_GRADIENT = {
     '台新銀行': ['#c8102e', '#ff5a3c'],
@@ -62,7 +150,7 @@
 
   /* ---------- 選單抽屜 ---------- */
   const drawer = document.getElementById('drawer'), overlay = document.getElementById('drawerOverlay'), menuBtn = document.getElementById('menuBtn');
-  const desktopMq = window.matchMedia('(min-width:1180px)');
+  const desktopMq = window.matchMedia ? window.matchMedia('(min-width:1180px)') : { matches: false };
   function syncScrollLock() {
     document.body.classList.toggle('no-scroll',
       (drawer.classList.contains('open') && !desktopMq.matches) || !!document.getElementById('sheetWrap'));
@@ -82,7 +170,8 @@
   drawer.querySelectorAll('a').forEach((a) => a.addEventListener('click', () => setDrawer(false)));
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { setDrawer(false); closeSheet(); } });
 
-  document.getElementById('dataMeta').textContent = `資料更新日期：${DATA.lastUpdated}。${DATA.disclaimer}`;
+  document.getElementById('dataMeta').textContent =
+    `資料更新日期：${DATA.lastUpdated || dataDate()}${DATA.verifiedAt && DATA.verifiedAt !== DATA.lastUpdated ? `（查證日期：${DATA.verifiedAt}）` : ''}。${DATA.disclaimer}`;
 
   /* ---------- 共用元件 ---------- */
   function options(list, selected) {
@@ -153,6 +242,7 @@
         <option value="rate" ${sortState.key==='rate'?'selected':''}>回饋率</option>
         <option value="cap" ${sortState.key==='cap'?'selected':''}>回饋上限</option>
         <option value="expiry" ${sortState.key==='expiry'?'selected':''}>權益到期日</option>
+        <option value="easy" ${sortState.key==='easy'?'selected':''}>最省事優先</option>
       </select>
       <button type="button" class="dir-btn" id="${id}Dir" aria-label="切換排序方向">${sortState.dir === 'desc' ? '由高到低' : '由低到高'}${ic('sort')}</button>
     </div>`;
@@ -170,33 +260,53 @@
     return '';
   }
 
-  function resultCard(r, idx, isBest) {
-    const c = r.card, rule = r.rule;
+  function resultCard(r, idx, isBest, q, opts) {
+    opts = opts || {};
+    const c = r.card, rule = r.rule || {};
     const needSwitch = rule.plan && !['一般消費'].includes(rule.plan);
-    return `<article class="card-item ${isBest ? 'best' : ''}" style="animation-delay:${Math.min(idx * 60, 360)}ms">
+    const expired = isExpired(r, q);
+    const diff = difficultyOf(r);
+    const overseas = !!(q && q.country && q.country !== 'TW');
+    const fxFee = (typeof r.fxFee === 'number') ? r.fxFee
+      : (overseas ? Math.round((q.amount || 0) * 0.015) : 0);
+    const fxFeeRate = (typeof r.fxFeeRate === 'number') ? r.fxFeeRate : (overseas ? 1.5 : 0);
+    const netReward = (typeof r.netReward === 'number') ? r.netReward : (r.reward - fxFee);
+    const showFx = overseas || fxFee > 0;
+    const headline = overseas ? netReward : r.reward;
+    const feeText = opts.recommended ? annualFeeText(c) : '';
+    const verified = cardVerifiedAt(c, r);
+    return `<article class="card-item ${isBest ? 'best' : ''} ${expired ? 'expired' : ''}" style="animation-delay:${Math.min(idx * 60, 360)}ms">
       ${isBest ? `<span class="best-ribbon">${ic('trophy')}最推薦</span>` : ''}
       <div class="result-head">
         <span class="rank-badge ${idx < 3 ? 'rank-' + (idx + 1) : ''}" aria-label="第 ${idx + 1} 名">${idx + 1}</span>
         <div class="result-title">
           <div class="card-title">${esc(c.bank)} ${esc(c.name)}</div>
           <div class="bank-line"><span>${esc(c.rewardType)}</span>
+            <span class="tag diff ${DIFF_CLASS[diff] || ''}">${esc(diff)}</span>
+            ${expired ? '<span class="tag bad">權益已到期／待確認</span>' : ''}
             ${c.lounge ? '<span class="tag good">貴賓室</span>' : ''}${c.transfer ? '<span class="tag good">機場接送</span>' : ''}</div>
+          ${verified ? `<div class="verified-line">查證日期 ${esc(verified)}</div>` : ''}
         </div>
         <div class="reward-box">
-          <div class="reward-label">預估回饋</div>
-          <div class="reward-big">${money(r.reward)}</div>
+          <div class="reward-label">${overseas ? '淨回饋（扣手續費）' : '預估回饋'}</div>
+          <div class="reward-big">${money(headline)}</div>
           <span class="rate-pill">回饋率 ${r.rate}%</span>
         </div>
       </div>
       ${needSwitch ? `<div class="switch-note">${ic('swap')}<span>刷之前要先切換至「${esc(rule.plan)}」方案（或符合該方案條件）</span></div>` : ''}
       <dl class="cond">
+        ${showFx ? `<div class="cond-row"><dt>回饋</dt><dd>${money(r.reward)}</dd></div>
+        <div class="cond-row"><dt>國外手續費</dt><dd>${fxFee > 0 ? `−${money(fxFee)}（${fxFeeRate}%）` : '免手續費（0%）'}</dd></div>
+        <div class="cond-row net-row"><dt>淨回饋</dt><dd>${money(netReward)}</dd></div>` : ''}
         <div class="cond-row"><dt>適用條件</dt><dd>${esc(rule.conditions || '依銀行公告')}</dd></div>
         <div class="cond-row"><dt>每月上限</dt><dd>${r.cap == null ? '無上限（或以信用額度為限）' : money(r.cap) + (r.capped ? '（本次金額已達上限）' : '')}</dd></div>
         <div class="cond-row"><dt>權益到期</dt><dd>${esc(c.benefitExpiry)}${expiryTag(c)}</dd></div>
+        ${feeText ? `<div class="cond-row"><dt>年費</dt><dd>${esc(feeText)}</dd></div>` : ''}
         ${c.note ? `<div class="cond-row"><dt>提醒</dt><dd>${esc(c.note)}</dd></div>` : ''}
       </dl>
       <div class="card-actions">
         <a class="btn secondary small" href="${esc(c.officialUrl)}" target="_blank" rel="noopener">銀行官方說明${ic('ext')}</a>
+        ${feedbackLink(c, opts.page)}
       </div>
     </article>`;
   }
@@ -204,6 +314,18 @@
   function renderResultsInto(containerId, q) {
     const owned = getOwned();
     const res = E.rankCards(DATA, owned, q, sortState.key, sortState.dir);
+    // 最省事優先與已到期降權：引擎已處理時此處結果一致，舊引擎時作為 fallback
+    const adjust = (list) => {
+      let out = [...(list || [])];
+      if (sortState.key === 'easy') {
+        // 「最省事優先」永遠難度低優先（與引擎一致，忽略方向）
+        out.sort((a, b) => (difficultyLevelOf(a) - difficultyLevelOf(b)) ||
+          ((typeof b.netReward === 'number' ? b.netReward : b.reward) - (typeof a.netReward === 'number' ? a.netReward : a.reward)));
+      }
+      return [...out.filter((r) => !isExpired(r, res.query)), ...out.filter((r) => isExpired(r, res.query))];
+    };
+    res.owned = adjust(res.owned);
+    res.recommended = adjust(res.recommended);
     const el = document.getElementById(containerId);
     const countryName = (DATA.countries.find((c) => c.code === res.query.country) || {}).name || res.query.country;
     let html = `<section class="panel"><h2><span class="h-ic">${ic('trophy')}</span>查詢結果</h2>
@@ -216,6 +338,10 @@
         <span class="s-item">${ic('clock')}${esc(res.query.date)}</span>
       </div>
       ${sortBar(containerId)}
+      <div class="share-row">
+        <button type="button" class="btn secondary small" id="${containerId}Share">${ic('share')}分享這次查詢</button>
+        <span class="meta">複製連結，朋友打開就能看到相同條件的結果。</span>
+      </div>
       <h3>${ic('card')}您已登錄的卡片（由最划算排起）</h3>`;
     if (!owned.length) {
       html += emptyState('card', '您目前尚未登錄卡片',
@@ -225,18 +351,26 @@
       html += emptyState('search', '沒有符合的回饋規則',
         '您登錄的卡片在此情境沒有符合的回饋，換個關鍵字或類別再試試。', null, null);
     } else {
-      html += `<div class="result-list">${res.owned.map((r, i) => resultCard(r, i, i === 0 && sortState.key === 'reward' && sortState.dir === 'desc')).join('')}</div>`;
+      html += `<div class="result-list">${res.owned.map((r, i) => resultCard(r, i, i === 0 && sortState.key === 'reward' && sortState.dir === 'desc' && !isExpired(r, res.query), res.query, { page: location.hash })).join('')}</div>`;
     }
     html += `<div class="recommend-head">
         <h3>${ic('spark')}推薦您申辦</h3>
         <p>您尚未登錄、但在此情境回饋很好的卡，最多顯示 7 張。申辦前請評估年費與使用習慣。</p>
       </div>`;
     html += res.recommended.length
-      ? `<div class="result-list recommend-list">${res.recommended.map((r, i) => resultCard(r, i, false)).join('')}</div>`
+      ? `<div class="result-list recommend-list">${res.recommended.map((r, i) => resultCard(r, i, false, res.query, { recommended: true, page: location.hash })).join('')}</div>`
       : `<div style="margin-top:14px">${emptyState('check', '目前沒有其他推薦卡片', '您登錄的卡已經涵蓋這個情境的好選擇。', null, null)}</div>`;
     html += `<p class="meta" style="margin-top:18px">${esc(DATA.disclaimer)}</p></section>`;
     el.innerHTML = html;
     bindSort(containerId, () => renderResultsInto(containerId, q));
+    const shareBtn = document.getElementById(containerId + 'Share');
+    if (shareBtn) shareBtn.addEventListener('click', async () => {
+      const url = shareUrlFor(res.query);
+      if (navigator.share) {
+        try { await navigator.share({ title: '刷哪張？信用卡回饋查詢', url }); return; } catch { /* 使用者取消或不支援，改複製 */ }
+      }
+      toast(await copyText(url) ? '分享連結已複製' : '複製失敗，請複製網址列連結');
+    });
   }
 
   /* ---------- 首頁 ---------- */
@@ -385,6 +519,35 @@
           <button class="btn danger small" data-remove="${esc(c.id)}" aria-label="移除 ${esc(c.bank)} ${esc(c.name)}">移除</button></div>`;
       }).join('') : emptyState('card', '您目前尚未登錄卡片', '從下方清單加入您有的卡，查詢時就會自動幫您挑最划算的一張。', null, null)}</div>
 
+      <a class="owned-strip portfolio-entry" href="#/portfolio">
+        <span class="o-ic">${ic('chart')}</span>
+        <span><b>我的組合分析</b>
+        <span>看每個消費類別您哪張卡最強、哪裡有缺口，還缺哪張卡補齊</span></span>
+        <span class="go">${ic('arrow')}</span>
+      </a>
+
+      <h3>${ic('share')}備份／換手機匯入</h3>
+      <p class="section-sub">把已登錄卡片變成一串備份碼，換手機或換瀏覽器時貼上即可還原。備份碼只包含卡片名稱代碼，不含姓名或卡號。</p>
+      <div class="backup-grid">
+        <div class="backup-box">
+          <label for="exportCode">匯出備份碼</label>
+          <textarea id="exportCode" rows="3" readonly placeholder="按下方按鈕產生備份碼"></textarea>
+          <div class="backup-actions">
+            <button type="button" class="btn small" id="exportBtn">${ic('download')}匯出備份碼</button>
+            <button type="button" class="btn secondary small" id="copyCodeBtn">${ic('copy')}複製備份碼</button>
+          </div>
+        </div>
+        <div class="backup-box">
+          <label for="importCode">匯入備份碼</label>
+          <textarea id="importCode" rows="3" placeholder="貼上備份碼（CC1. 開頭）"></textarea>
+          <div class="backup-actions">
+            <button type="button" class="btn small" id="importMergeBtn">${ic('upload')}合併匯入</button>
+            <button type="button" class="btn secondary small" id="importReplaceBtn">取代匯入</button>
+          </div>
+          <p class="meta">合併：保留目前卡片再加上備份碼的卡。取代：清掉目前卡片，只用備份碼的卡。</p>
+        </div>
+      </div>
+
       <h3>${ic('plus')}加入卡片</h3>
       <label for="cardSearch">搜尋卡名或銀行</label>
       <div class="field">${ic('search', 'f-ic')}
@@ -405,19 +568,25 @@
       document.getElementById('catalog').innerHTML = list.length ? list.map((c) => {
         const has = ownedNow.includes(c.id);
         const best = Math.max(...c.rules.map((r) => r.rate));
-        return `<article class="catalog-card ${has ? 'owned' : ''}">
+        const expired = isExpired(c);
+        const feeText = annualFeeText(c);
+        return `<article class="catalog-card ${has ? 'owned' : ''} ${expired ? 'expired' : ''}">
           ${ccTile(c)}
           <div class="catalog-meta">
             <span class="tag good">最高約 ${best}%</span>
             <span class="tag">到期 ${esc(c.benefitExpiry)}</span>
+            ${expired ? '<span class="tag bad">權益已到期／待確認</span>' : ''}
+            ${feeText ? `<span class="tag">${esc(feeText)}</span>` : ''}
             ${c.lounge ? '<span class="tag">貴賓室</span>' : ''}${c.transfer ? '<span class="tag">機場接送</span>' : ''}
           </div>
+          ${cardVerifiedAt(c) ? `<div class="verified-line">查證日期 ${esc(cardVerifiedAt(c))}</div>` : ''}
           <div class="catalog-actions">
             ${has
               ? `<button class="btn small added" disabled aria-disabled="true">${ic('check')}已登錄</button>`
               : `<button class="btn small" data-add="${esc(c.id)}" aria-label="加入 ${esc(c.bank)} ${esc(c.name)}">${ic('plus')}加入我的卡</button>`}
             <a class="official-link" href="${esc(c.officialUrl)}" target="_blank" rel="noopener">官方說明${ic('ext')}</a>
           </div>
+          <div class="catalog-foot">${feedbackLink(c, '#cards')}</div>
         </article>`;
       }).join('') : emptyState('search', '找不到符合的卡片', '換個關鍵字或銀行再試試。', null, null);
       document.querySelectorAll('[data-add]').forEach((b) => b.addEventListener('click', () => {
@@ -440,11 +609,186 @@
       viewCards();
     }));
     renderCatalog();
+    bindBackup();
+  }
+
+  function doImport(code, mode) {
+    const decoded = decodeOwned(code);
+    if (!decoded || !Array.isArray(decoded.ids)) {
+      toast('備份碼格式不正確，請確認有完整複製（CC1. 開頭）');
+      return false;
+    }
+    const invalidCount = Array.isArray(decoded.invalid) ? decoded.invalid.length : Number(decoded.invalid || 0);
+    const before = getOwned();
+    const next = mode === 'replace' ? [...new Set(decoded.ids)] : [...new Set([...before, ...decoded.ids])];
+    setOwned(next);
+    const added = next.filter((id) => !before.includes(id)).length;
+    toast(`匯入完成：共 ${next.length} 張卡${mode === 'merge' ? `（新增 ${added} 張）` : ''}${invalidCount ? `，略過 ${invalidCount} 張無法辨識的卡` : ''}`);
+    return true;
+  }
+  function bindBackup() {
+    const exportBtn = document.getElementById('exportBtn');
+    if (!exportBtn) return;
+    const exportBox = document.getElementById('exportCode');
+    exportBtn.addEventListener('click', () => {
+      if (!getOwned().length) { toast('尚未登錄卡片，先加入卡片再匯出'); return; }
+      exportBox.value = encodeOwned(getOwned());
+      exportBox.focus(); exportBox.select();
+      toast('備份碼已產生，請複製保存');
+    });
+    document.getElementById('copyCodeBtn').addEventListener('click', async () => {
+      if (!exportBox.value) exportBox.value = getOwned().length ? encodeOwned(getOwned()) : '';
+      if (!exportBox.value) { toast('尚未登錄卡片，先加入卡片再匯出'); return; }
+      toast(await copyText(exportBox.value, exportBox) ? '備份碼已複製' : '已選取備份碼，請長按複製');
+    });
+    const importBox = document.getElementById('importCode');
+    document.getElementById('importMergeBtn').addEventListener('click', () => {
+      if (!importBox.value.trim()) { toast('請先貼上備份碼'); return; }
+      if (!confirm('確定要合併匯入？目前已登錄的卡片會保留。')) return;
+      if (doImport(importBox.value, 'merge')) viewCards();
+    });
+    document.getElementById('importReplaceBtn').addEventListener('click', () => {
+      if (!importBox.value.trim()) { toast('請先貼上備份碼'); return; }
+      if (!confirm('確定要取代匯入？目前已登錄的卡片會被清掉，只保留備份碼裡的卡。')) return;
+      if (doImport(importBox.value, 'replace')) viewCards();
+    });
+  }
+
+  /* ---------- 我的組合分析 ---------- */
+  function cardObj(x) {
+    if (!x) return null;
+    return typeof x === 'object' ? x : DATA.cards.find((c) => c.id === x) || null;
+  }
+  function portfolioFallback(owned) {
+    // 引擎尚無 portfolioAnalysis 時的本機計算（每類別以 NT$1,000 比較）
+    const amount = 1000;
+    const bestFor = (card, category) => {
+      let best = null;
+      for (const payment of DATA.payments) {
+        const q = { keyword: '', category, payment, amount, country: category === '日本消費' ? 'JP' : category === '海外消費' ? 'KR' : 'TW', date: today() };
+        const r = typeof E.bestForCard === 'function' ? E.bestForCard(card, q) : null;
+        if (r && (!best || r.reward > best.reward)) best = Object.assign({}, r, { payment });
+      }
+      return best;
+    };
+    const ownedCards = DATA.cards.filter((c) => owned.includes(c.id));
+    const coverage = DATA.categories.map((category) => {
+      let best = null;
+      for (const c of ownedCards) { const r = bestFor(c, category); if (r && (!best || r.reward > best.reward)) best = r; }
+      return { category, best, gap: !best || best.rate < 1 };
+    });
+    const recommendations = DATA.cards.filter((c) => !owned.includes(c.id)).map((c) => {
+      const improves = [];
+      let score = 0;
+      for (const cov of coverage) {
+        const r = bestFor(c, cov.category);
+        const fromRate = cov.best ? cov.best.rate : 0;
+        if (r && r.rate > fromRate + 0.5) { improves.push({ category: cov.category, fromRate, toRate: r.rate }); score += (r.rate - fromRate) + (cov.gap ? 2 : 0); }
+      }
+      return { card: c, score: Math.round(score * 10) / 10, improves };
+    }).filter((x) => x.improves.length).sort((a, b) => b.score - a.score).slice(0, 3);
+    return { amount, coverage, recommendations };
+  }
+  function viewPortfolio() {
+    const owned = getOwned();
+    let body = '';
+    if (!owned.length) {
+      body = emptyState('chart', '先登錄您的卡片，才能分析組合',
+        '登錄後，這裡會逐一檢查餐飲、網購、超商等每個消費類別，看您哪張卡最強、哪裡是缺口。',
+        '#cards', '去登錄我的卡片');
+    } else {
+      const analysis = (typeof E.portfolioAnalysis === 'function')
+        ? E.portfolioAnalysis(DATA, owned, 1000) : portfolioFallback(owned);
+      const coverage = (analysis && analysis.coverage) || [];
+      const recs = ((analysis && analysis.recommendations) || []).slice(0, 3);
+      const amount = (analysis && analysis.amount) || 1000;
+      const gapCount = coverage.filter((x) => x.gap).length;
+      body = `
+        <div class="scenario-bar" aria-label="分析摘要">
+          <span class="s-item">${ic('wallet')}已登錄 ${owned.length} 張卡</span>
+          <span class="s-item">${ic('chart')}以每類消費 ${money(amount)} 比較</span>
+          <span class="s-item">${gapCount ? `有 ${gapCount} 個類別是缺口` : '各類別都有不錯的卡'}</span>
+        </div>
+        <h3>${ic('chart')}各類別最強的卡</h3>
+        <div class="coverage-grid">
+        ${coverage.map((cov) => {
+          const best = cov.best;
+          const c = best ? cardObj(best.card) : null;
+          const diff = best ? difficultyOf(best) : '';
+          const net = best && typeof best.netReward === 'number' ? best.netReward : (best ? best.reward : null);
+          return `<article class="coverage-card ${cov.gap ? 'gap' : ''}">
+            <div class="coverage-head"><b>${esc(cov.category)}</b>
+              ${cov.gap ? '<span class="tag warn">缺口</span>' : '<span class="tag good">已涵蓋</span>'}</div>
+            ${best && c ? `
+              <div class="coverage-card-name">${esc(c.bank)} ${esc(c.name)}</div>
+              <div class="coverage-rate">回饋率 ${best.rate}%${net != null ? `・約 ${money(net)}` : ''}</div>
+              <div class="bank-line">
+                ${best.payment && best.payment !== '實體刷卡' ? `<span class="tag">需用 ${esc(best.payment)}</span>` : ''}
+                ${diff ? `<span class="tag diff ${DIFF_CLASS[diff] || ''}">${esc(diff)}</span>` : ''}
+                ${isExpired(best) ? '<span class="tag bad">權益已到期／待確認</span>' : ''}
+              </div>`
+            : '<p class="meta">您登錄的卡在這個類別沒有明顯回饋，消費時可能只能拿基本回饋。</p>'}
+          </article>`;
+        }).join('')}
+        </div>
+        <div class="recommend-head">
+          <h3>${ic('spark')}補齊缺口的推薦卡（前 3 名）</h3>
+          <p>依能改善的類別與回饋差距排序。申辦前請評估年費與使用習慣。</p>
+        </div>
+        ${recs.length ? `<div class="result-list recommend-list">${recs.map((rec) => {
+          const c = cardObj(rec.card);
+          if (!c) return '';
+          const feeText = annualFeeText(c);
+          return `<article class="card-item">
+            <div class="result-head">
+              <span class="owned-dot" style="${bankStyle(c.bank)}" aria-hidden="true"></span>
+              <div class="result-title">
+                <div class="card-title">${esc(c.bank)} ${esc(c.name)}</div>
+                <div class="bank-line"><span>${esc(c.rewardType)}</span>
+                  ${feeText ? `<span class="tag">${esc(feeText)}</span>` : ''}
+                  ${isExpired(c) ? '<span class="tag bad">權益已到期／待確認</span>' : ''}</div>
+                ${cardVerifiedAt(c) ? `<div class="verified-line">查證日期 ${esc(cardVerifiedAt(c))}</div>` : ''}
+              </div>
+            </div>
+            <dl class="cond">
+              <div class="cond-row"><dt>能改善</dt><dd>${(rec.improves || []).map((im) =>
+                `${esc(im.category)} ${im.fromRate ? im.fromRate + '%' : '無'} → ${im.toRate}%`).join('；') || '整體回饋提升'}</dd></div>
+              <div class="cond-row"><dt>權益到期</dt><dd>${esc(c.benefitExpiry)}${expiryTag(c)}</dd></div>
+            </dl>
+            <div class="card-actions">
+              <button type="button" class="btn small" data-portfolio-add="${esc(c.id)}">${ic('plus')}加入我的卡</button>
+              <a class="btn secondary small" href="${esc(c.officialUrl)}" target="_blank" rel="noopener">銀行官方說明${ic('ext')}</a>
+              ${feedbackLink(c, '#/portfolio')}
+            </div>
+          </article>`;
+        }).join('')}</div>`
+        : `<div style="margin-top:14px">${emptyState('check', '您的組合已經很完整', '目前沒有明顯能補強缺口的推薦卡。', null, null)}</div>`}`;
+    }
+    app.innerHTML = `<div class="view">
+      <section class="hero">
+        <span class="eyebrow">${ic('chart')}我的組合分析</span>
+        <h1>您的卡，<span class="hl">有沒有缺口？</span></h1>
+        <p>逐一檢查每個消費類別：您最強的卡是哪張、回饋多少、要不要切換方案，以及還缺哪張卡補齊。</p>
+        <div class="hero-stats">
+          <div class="hero-stat"><b>${owned.length} 張</b><span>已登錄卡片</span></div>
+          <div class="hero-stat"><b>${esc(dataDate())}</b><span>資料更新日期</span></div>
+        </div>
+      </section>
+      <section class="panel">${body}
+        <p class="meta" style="margin-top:18px">${esc(DATA.disclaimer)}</p>
+      </section></div>`;
+    app.querySelectorAll('[data-portfolio-add]').forEach((b) => b.addEventListener('click', () => {
+      const card = DATA.cards.find((x) => x.id === b.dataset.portfolioAdd);
+      setOwned([...new Set([...getOwned(), b.dataset.portfolioAdd])]);
+      toast(`已加入 ${card ? card.bank + ' ' + card.name : '卡片'}`);
+      viewPortfolio();
+    }));
   }
 
   /* ---------- 結果頁 ---------- */
-  function viewResults() {
-    const q = getQuery();
+  function viewResults(params) {
+    const q = params && [...params.keys()].length ? queryFromParams(params) : getQuery();
+    if (params && [...params.keys()].length) saveQuery(q);
     app.innerHTML = `<div class="view">${queryForm(q, 'res', { title: '調整查詢條件', icon: 'search' })}<div id="resultsBox"></div></div>`;
     bindQueryForm('res', (nq) => renderResultsInto('resultsBox', nq));
     renderResultsInto('resultsBox', q);
@@ -677,8 +1021,10 @@
       </div>
       <div class="progress" aria-hidden="true"><i style="width:${pct}%"></i></div>
       ${c.note ? `<p class="meta" style="margin:8px 0 0">${esc(c.note)}</p>` : ''}
+      ${cardVerifiedAt(c) ? `<div class="verified-line">查證日期 ${esc(cardVerifiedAt(c))}</div>` : ''}
       <div class="card-actions">
         <a class="btn secondary small" href="${esc(c.officialUrl)}" target="_blank" rel="noopener">查看銀行最新權益${ic('ext')}</a>
+        ${feedbackLink(c, '#expiry')}
       </div>
     </article>`;
   }
@@ -715,16 +1061,85 @@
       </section></div>`;
   }
 
-  /* ---------- 路由 ---------- */
-  const routes = { home: viewHome, cards: viewCards, results: viewResults, airport: viewAirport, overseas: viewOverseas, expiry: viewExpiry };
+  /* ---------- 路由（支援 #home 與 #/portfolio、#/results?k=… 兩種寫法） ---------- */
+  const routes = { home: viewHome, cards: viewCards, results: viewResults, airport: viewAirport, overseas: viewOverseas, expiry: viewExpiry, portfolio: viewPortfolio };
+  let importHandledFor = '';
+  function handleImportHash(raw) {
+    const m = raw.match(/^\/?import=(.+)$/);
+    if (!m) return false;
+    const code = decodeURIComponent(m[1]);
+    if (importHandledFor === code) return true;
+    importHandledFor = code;
+    const decoded = decodeOwned(code);
+    const clean = () => { history.replaceState(null, '', location.pathname + location.search + '#cards'); };
+    if (!decoded || !Array.isArray(decoded.ids) || !decoded.ids.length) {
+      clean(); route();
+      toast('這個匯入連結的備份碼無法辨識，請確認連結完整');
+      return true;
+    }
+    if (confirm(`要匯入備份碼裡的 ${decoded.ids.length} 張卡嗎？會與目前已登錄的卡合併。`)) {
+      doImport(code, 'merge');
+    }
+    clean(); route();
+    return true;
+  }
   function route() {
-    const name = (location.hash || '#home').slice(1).split('?')[0];
-    (routes[name] || viewHome)();
+    const raw = (location.hash || '#home').slice(1);
+    if (handleImportHash(raw)) return;
+    const [pathPart, queryPart] = raw.split('?');
+    const name = pathPart.replace(/^\//, '') || 'home';
+    const params = new URLSearchParams(queryPart || '');
+    (routes[name] || viewHome)(params);
     document.querySelectorAll('.bottom-nav a').forEach((a) => a.classList.toggle('active', a.dataset.nav === name));
-    document.querySelectorAll('.drawer a').forEach((a) => a.classList.toggle('active', a.getAttribute('href') === '#' + name));
+    document.querySelectorAll('.drawer a').forEach((a) => {
+      const href = (a.getAttribute('href') || '').replace(/^#\/?/, '');
+      a.classList.toggle('active', href === name);
+    });
     window.scrollTo({ top: 0 });
   }
   window.addEventListener('hashchange', route);
+
+  /* ---------- PWA：Service Worker + 安裝提示 ---------- */
+  const LS_INSTALL = 'ccFinder.installDismissed.v1';
+  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+    navigator.serviceWorker.register('sw.js').catch(() => { /* 離線功能失敗不影響使用 */ });
+  }
+  function showInstallBanner(html, onInstall) {
+    if (document.getElementById('installBanner')) return;
+    const bar = document.createElement('div');
+    bar.id = 'installBanner';
+    bar.className = 'install-banner';
+    bar.innerHTML = html;
+    const main = document.getElementById('app');
+    main.parentNode.insertBefore(bar, main);
+    const dismiss = () => { localStorage.setItem(LS_INSTALL, '1'); bar.remove(); };
+    const installBtn = bar.querySelector('[data-install]');
+    if (installBtn && onInstall) installBtn.addEventListener('click', async () => { await onInstall(); dismiss(); });
+    const closeBtn = bar.querySelector('[data-dismiss]');
+    if (closeBtn) closeBtn.addEventListener('click', dismiss);
+  }
+  let deferredInstall = null;
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstall = e;
+    if (localStorage.getItem(LS_INSTALL)) return;
+    showInstallBanner(
+      `<span>${ic('download')}<span>把「刷卡回饋」加到主畫面，下次結帳前一點就開，也能離線查詢。</span></span>
+       <button type="button" class="btn small" data-install>加入主畫面</button>
+       <button type="button" class="btn secondary small" data-dismiss>不用了</button>`,
+      async () => { if (deferredInstall) { deferredInstall.prompt(); await deferredInstall.userChoice; deferredInstall = null; } });
+  });
+  const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent || '');
+  const isStandalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone;
+  if (isIos && !isStandalone && !localStorage.getItem(LS_INSTALL)) {
+    showInstallBanner(
+      `<span>${ic('share')}<span>想加到主畫面：點 Safari 下方的「分享」，再選「加入主畫面」。</span></span>
+       <button type="button" class="btn secondary small" data-dismiss>知道了</button>`, null);
+  }
+
+  /* 供自動化 smoke test 使用 */
+  window.__ccrf = { encodeOwned, decodeOwned, shareUrlFor, queryFromParams, difficultyOf, isExpired, getOwned, setOwned };
+
   setDrawer(false);
   updateOwnedCount();
   route();
