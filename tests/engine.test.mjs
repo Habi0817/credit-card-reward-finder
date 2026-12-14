@@ -377,3 +377,87 @@ test('領券加碼 coupon：疊加計算、雙上限、效期與範圍、難度�
   assert.equal(E.ruleMatches(wed, { category: '一般消費', country: 'TW', date: '2026-12-17' }), false);
   assert.equal(E.ruleMatches(wed, { category: '一般消費', country: 'TW', date: '2027-01-06' }), false); // 過效期
 });
+
+test('上限分列：每月/每年/加碼分開標，未知顯示未確認、不預設無上限', () => {
+  // 未知上限（cap:null 且未查證無上限）
+  assert.deepEqual(E.capInfo({ cap: null }, {}),
+    [{ key: 'period', label: '每月上限', state: 'unknown', text: '未確認' }]);
+  // 已查證無上限才顯示無上限
+  assert.equal(E.capInfo({ cap: null, capUnlimited: true }, {})[0].text, '無上限');
+  // 每月加碼上限與期間標籤
+  assert.equal(E.capInfo({ cap: 5000, capIsAddon: true }, {})[0].label, '每月加碼上限');
+  assert.equal(E.capInfo({ cap: 200, capPeriod: '每季', capIsAddon: true }, {})[0].label, '每季加碼上限');
+  // 每年上限獨立一列，且本次金額達上限時註明
+  const yearly = E.capInfo({ cap: null, capYearly: 20000, capYearlyUnit: '蝦幣', capYearlyNote: '國泰全站加碼' },
+    { rawReward: 40 });
+  assert.equal(yearly[0].text, '未確認');
+  assert.equal(yearly[1].label, '每年上限');
+  assert.match(yearly[1].text, /20,000 蝦幣/);
+  assert.doesNotMatch(yearly[1].text, /已達/);
+  const bind = E.capInfo({ cap: null, capYearly: 20000, capYearlyUnit: '蝦幣' }, { rawReward: 25000 });
+  assert.match(bind[1].text, /已達每年上限/);
+  // 領券加碼上限獨立一列
+  const withCoupon = E.capInfo({ cap: 5000 }, { coupon: { cap: 300 } });
+  assert.equal(withCoupon[1].label, '領券加碼上限');
+  assert.equal(withCoupon[1].text, 'NT$300');
+  // 資料稽核：cap:null 的規則不得在 conditions 宣稱無上限卻缺 capUnlimited 旗標（樂家+寵物加碼除外需人工確認）
+  for (const c of DATA.cards) for (const r of c.rules) {
+    if (r.cap == null && /無上限/.test(r.conditions || '') && !/上限\s*[\d,]/.test(r.conditions || '')) {
+      assert.equal(r.capUnlimited, true, `${c.id}/${r.plan} 應標 capUnlimited`);
+    }
+  }
+});
+
+test('重現查詢：蝦皮聯名卡每年上限、UniCard 餐飲券移至其他優惠', () => {
+  const res = E.rankCards(DATA, [], { keyword: '蝦皮', category: '網購', payment: '實體刷卡',
+    amount: 1000, country: 'TW', date: '2026-12-14' }, 'reward', 'desc');
+  const shopee = res.recommended.find((r) => r.card.id === 'cathay-shopee');
+  assert.ok(shopee, '蝦皮聯名卡應在推薦中');
+  assert.ok(!shopee.capRows.some((row) => row.text.includes('無上限')), '不得顯示無上限');
+  assert.equal(shopee.capRows.find((row) => row.key === 'period').text, '未確認');
+  assert.match(shopee.capRows.find((row) => row.key === 'yearly').text, /每年|20,000 蝦幣/);
+  assert.equal(shopee.capRows.find((row) => row.key === 'yearly').label, '每年上限');
+
+  const uni = res.recommended.find((r) => r.card.id === 'esun-unicard');
+  assert.ok(uni, 'UniCard 應在推薦中');
+  assert.equal(uni.coupon, null);
+  assert.notEqual(uni.difficulty, '需領券');
+  assert.doesNotMatch(uni.conditionsText, /領券/);
+  assert.doesNotMatch(uni.noteText, /領券/);
+  assert.ok(uni.otherOffers.some((o) => o.name === '國內餐飲領券加碼'), '餐飲券應在其他優惠');
+});
+
+test('適用券不變：UniCard 餐飲領券、Richart LINE Pay 領券仍加碼', () => {
+  const dining = E.rankCards(DATA, ['esun-unicard'], { keyword: '餐廳', category: '餐飲',
+    payment: '實體刷卡', amount: 10000, country: 'TW', date: '2026-12-14' }, 'reward', 'desc');
+  assert.ok(dining.owned[0].coupon, '餐飲查詢應適用餐飲券');
+  assert.match(dining.owned[0].conditionsText, /領券/);
+  assert.ok(!dining.owned[0].otherOffers.some((o) => o.name === '國內餐飲領券加碼'));
+  assert.ok(dining.owned[0].capRows.some((row) => row.label === '領券加碼上限' && row.text === 'NT$300'));
+
+  const richart = E.rankCards(DATA, ['taishin-richart'], { keyword: '', category: '一般消費',
+    payment: 'LINE Pay', amount: 10000, country: 'TW', date: '2026-12-14' }, 'reward', 'desc');
+  assert.equal(richart.owned[0].rate, 3.8);
+  assert.equal(richart.owned[0].difficulty, '需領券');
+});
+
+test('快速查詢國家不外漏：日本藥妝 → 蝦皮 → 日本藥妝 = JP → TW → JP', () => {
+  const today = '2026-12-14';
+  const jpChip = { country: 'JP', currency: 'JPY', category: '藥妝', payment: '實體刷卡' };
+  const q1 = E.quickQuery({ keyword: '日本藥妝', amount: 1000, explicit: jpChip }, DATA, today);
+  assert.equal(q1.country, 'JP'); assert.equal(q1.currency, 'JPY'); assert.equal(q1.category, '藥妝');
+  // 回首頁手動輸入蝦皮：不繼承 q1 的國家/幣別/類別/付款方式
+  const q2 = E.quickQuery({ keyword: '蝦皮', amount: 1000 }, DATA, today);
+  assert.equal(q2.country, 'TW'); assert.equal(q2.currency, 'TWD');
+  assert.equal(q2.category, '一般消費'); assert.equal(q2.payment, '實體刷卡');
+  const res2 = E.rankCards(DATA, [], q2, 'reward', 'desc');
+  assert.equal(res2.query.country, 'TW');
+  assert.equal(res2.query.category, '網購');
+  const q3 = E.quickQuery({ keyword: '日本藥妝', amount: 1000, explicit: jpChip }, DATA, today);
+  assert.equal(q3.country, 'JP'); assert.equal(q3.currency, 'JPY');
+  // 手動輸入含「日本」關鍵字仍視為明確海外情境；一般台灣關鍵字不切換
+  assert.equal(E.quickQuery({ keyword: '日本藥妝', amount: 1000 }, DATA, today).country, 'JP');
+  assert.equal(E.quickQuery({ keyword: '全聯', amount: 500 }, DATA, today).country, 'TW');
+  // 支付關鍵字辨識不受國家重置影響
+  assert.equal(E.quickQuery({ keyword: 'icash Pay 全家', amount: 200 }, DATA, today).payment, 'icash Pay');
+});

@@ -50,18 +50,26 @@
   // 多種條件並存時以最難者為準：限新戶 > 需達標 > 需登錄 > 需領券 > 需切換 > 無腦刷。
   // rule.coupon（網銀/App領券加碼）存在時至少為「需領券」。
   const DIFFICULTY_LABELS = ['無腦刷', '需切換', '需領券', '需登錄', '需達標', '限新戶'];
-  function difficultyOf(rule) {
+  // query 提供時，難度只反映「本次查詢適用」的條件：不適用的領券加碼（類別/商家/效期不符）
+  // 不得讓結果顯示「需領券」，該券改列入 otherOffers（見 bestForCard）。
+  function difficultyOf(rule, query) {
     const r = rule || {};
-    if (typeof r.difficulty === 'string' && DIFFICULTY_LABELS.includes(r.difficulty)) {
+    const couponCounts = !query || couponActive(r, query);
+    if (couponCounts && typeof r.difficulty === 'string' && DIFFICULTY_LABELS.includes(r.difficulty)) {
       return { label: r.difficulty, level: DIFFICULTY_LABELS.indexOf(r.difficulty) };
     }
-    if (Number.isInteger(r.difficulty) && r.difficulty >= 0 && r.difficulty < DIFFICULTY_LABELS.length) {
+    if (couponCounts && Number.isInteger(r.difficulty) && r.difficulty >= 0 && r.difficulty < DIFFICULTY_LABELS.length) {
       return { label: DIFFICULTY_LABELS[r.difficulty], level: r.difficulty };
     }
-    const text = [r.plan, r.conditions, r.coupon && r.coupon.claim].filter(Boolean).join(' ');
+    if (!couponCounts && typeof r.difficulty === 'string' && r.difficulty !== '需領券' && DIFFICULTY_LABELS.includes(r.difficulty)) {
+      return { label: r.difficulty, level: DIFFICULTY_LABELS.indexOf(r.difficulty) };
+    }
+    let conditions = String(r.conditions || '');
+    if (!couponCounts) conditions = conditions.replace(/[^。；]*領券[^。；]*/g, '');
+    const text = [r.plan, conditions, couponCounts && r.coupon && r.coupon.claim].filter(Boolean).join(' ');
     let level = 0;
     if (/切換|方案/.test(text)) level = Math.max(level, 1);
-    if (r.coupon || /領券|優惠券|加碼券/.test(text)) level = Math.max(level, 2);
+    if ((couponCounts && r.coupon) || /領券|優惠券|加碼券/.test(text)) level = Math.max(level, 2);
     if (/登錄|搶|名額/.test(text)) level = Math.max(level, 3);
     if (/刷滿|達標|門檻|資產|任務|訂閱/.test(text)) level = Math.max(level, 4);
     if (/新戶/.test(text)) level = Math.max(level, 5);
@@ -132,6 +140,71 @@
     return true;
   }
 
+  // 上限分列：每月（或 capPeriod 每期/每季/每週/每波）／每年／單筆／領券加碼分開標示。
+  // cap 為 null 時，只有 capUnlimited:true（已查證）才顯示「無上限」，否則顯示「未確認」，
+  // 不得預設無上限（避免與 conditions 內的年度/加碼上限互相矛盾）。
+  function fmtMoney(n) { return 'NT$' + Number(n || 0).toLocaleString('zh-Hant-TW'); }
+  function capInfo(rule, opts) {
+    const r = rule || {};
+    const o = opts || {};
+    const rows = [];
+    const period = r.capPeriod || '每月';
+    const label = period + (r.capIsAddon ? '加碼' : '') + '上限';
+    if (r.cap != null) {
+      rows.push({ key: 'period', label, state: 'capped',
+        text: fmtMoney(r.cap) + (o.rawReward != null && o.rawReward > r.cap ? '（本次金額已達上限）' : '') });
+    } else if (r.capUnlimited) {
+      rows.push({ key: 'period', label, state: 'unlimited', text: '無上限' });
+    } else {
+      rows.push({ key: 'period', label, state: 'unknown', text: '未確認' });
+    }
+    if (r.capYearly != null) {
+      const unit = r.capYearlyUnit || '元';
+      rows.push({ key: 'yearly', label: '每年上限', state: 'capped',
+        text: (r.capYearlyNote ? r.capYearlyNote + ' ' : '') +
+          Number(r.capYearly).toLocaleString('zh-Hant-TW') + ' ' + unit +
+          (o.rawReward != null && o.rawReward > r.capYearly ? '（本次金額已達每年上限）' : '') });
+    }
+    if (r.capPerTxn != null) {
+      rows.push({ key: 'perTxn', label: '單筆上限', state: 'capped',
+        text: fmtMoney(r.capPerTxn) + (o.rawReward != null && o.rawReward > r.capPerTxn ? '（本次金額已達上限）' : '') });
+    }
+    if (o.coupon) {
+      rows.push({ key: 'coupon', label: '領券加碼上限', state: o.coupon.cap != null ? 'capped' : 'unknown',
+        text: o.coupon.cap != null ? fmtMoney(o.coupon.cap) : '未確認' });
+    }
+    return rows;
+  }
+
+  // 本次不適用的領券優惠（類別/商家/付款/效期不符）：列入「其他優惠」，不進適用條件與難度。
+  // 已過期的券不再列出；同名券去重。
+  function otherOffersOf(card, query) {
+    const q = query || {};
+    const refDate = /^\d{4}-\d{2}-\d{2}/.test(q.date || '') ? q.date : todayISO();
+    const seen = new Set();
+    const out = [];
+    for (const rule of (card && card.rules) || []) {
+      const cp = rule.coupon;
+      if (!cp || !(cp.boost > 0)) continue;
+      if (couponActive(rule, q) && ruleMatches(rule, q)) continue;
+      if (cp.validUntil && refDate > cp.validUntil) continue;
+      const key = (cp.name || '') + '|' + cp.boost;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({ name: cp.name || 'App優惠券', boost: cp.boost, cap: cp.cap != null ? cp.cap : null,
+        categories: cp.categories || null, claim: cp.claim || '', validity: cp.validity || '',
+        note: cp.note || '', plan: rule.plan || '' });
+    }
+    return out;
+  }
+
+  // 顯示用條件文字：券不適用時移除 conditions/note 中領券相關子句，避免誤以為結帳前要先領券。
+  function stripCouponText(text) {
+    return String(text || '')
+      .replace(/[^。；]*領券[^。；]*/g, '')
+      .replace(/^[。；\s]+/, '').replace(/[。；]{2,}/g, '。').trim();
+  }
+
   function estimate(rule, amount, q) {
     const raw = (amount || 0) * (rule.rate || 0) / 100;
     const capped = rule.cap == null ? raw : Math.min(raw, rule.cap);
@@ -175,11 +248,16 @@
       const cpOn = couponActive(rule, query);
       const fxFeeRate = fxFeeRateOf(card, rule, query);
       const fxFee = Math.round((query.amount || 0) * fxFeeRate / 100);
-      const diff = difficultyOf(rule);
+      const diff = difficultyOf(rule, query);
       const cand = {
         card, rule, rate: rule.rate + (cpOn ? rule.coupon.boost : 0), baseRate: rule.rate,
         coupon: cpOn ? rule.coupon : null, couponReward: est.couponReward, baseReward: est.baseReward,
-        cap: rule.cap, reward: est.reward, rawReward: est.raw,
+        cap: rule.cap, capUnlimited: !!rule.capUnlimited, capYearly: rule.capYearly != null ? rule.capYearly : null,
+        capRows: capInfo(rule, { rawReward: est.raw, coupon: cpOn ? rule.coupon : null }),
+        conditionsText: cpOn ? (rule.conditions || '') : stripCouponText(rule.conditions),
+        noteText: cpOn ? (card.note || '') : stripCouponText(card.note),
+        otherOffers: otherOffersOf(card, query),
+        reward: est.reward, rawReward: est.raw,
         capped: est.capped, expiry: card.benefitExpiry,
         expired, difficulty: diff.label, difficultyLevel: diff.level, verifiedAt,
         fxFee, fxFeeRate, netReward: est.reward - fxFee, payment: query.payment || ''
@@ -208,7 +286,7 @@
     };
     const val = (x) => {
       if (sortKey === 'rate') return rate(x);
-      if (sortKey === 'cap') return x.cap == null ? Number.POSITIVE_INFINITY : x.cap;
+      if (sortKey === 'cap') return x.cap != null ? x.cap : (x.capUnlimited || (x.rule && x.rule.capUnlimited) ? Number.POSITIVE_INFINITY : 0); // 未確認不當無上限
       if (sortKey === 'expiry') return x.expiry ? new Date(x.expiry).getTime() : 0;
       return net(x); // 'reward' 與預設
     };
@@ -249,6 +327,31 @@
       owned: sortResults(owned, sortKey || 'reward', sortDir || 'desc'),
       recommended: sortResults(others, sortKey || 'reward', sortDir || 'desc').slice(0, 7)
     };
+  }
+
+  // 首頁快速查詢狀態：與完整表單/上次查詢分離，一律從台灣/TWD/實體刷卡/一般消費開始，
+  // 不繼承已儲存查詢的國家/幣別/類別/付款方式。只有明確海外情境（explicit，如點「日本藥妝」
+  // 標籤）或關鍵字含「日本」時，該次查詢才切換國家。完整表單則保留使用者選的國家（不在此處理）。
+  function quickQuery(input, data, todayStr) {
+    const inp = input || {};
+    const kw = String(inp.keyword || '').trim();
+    const q = {
+      keyword: kw, category: '一般消費', payment: '實體刷卡',
+      amount: Math.max(1, Number(inp.amount || 1000)),
+      country: 'TW', currency: 'TWD', date: todayStr || todayISO()
+    };
+    const guessedPay = guessPayment(kw, data);
+    if (guessedPay) q.payment = guessedPay;
+    const ex = inp.explicit || null;
+    if (ex && ex.country) {
+      q.country = ex.country;
+      if (ex.currency) q.currency = ex.currency;
+      if (ex.category) q.category = ex.category;
+      if (ex.payment) q.payment = ex.payment;
+    } else if (kw.includes('日本')) {
+      q.country = 'JP'; q.currency = 'JPY';
+    }
+    return q;
   }
 
   function daysUntil(dateStr, todayStr) {
@@ -411,7 +514,7 @@
     return { ids, invalid };
   }
 
-  const api = { guessCategory, guessPayment, isMobilePayment, paymentMatches, MOBILE_PAYMENTS, ruleMatches, estimate, bestForCard, sortResults, rankCards, daysUntil, expiringCards, searchLounge, searchTransfer, difficultyOf, couponActive, DIFFICULTY_LABELS, portfolioAnalysis, encodeOwned, decodeOwned };
+  const api = { guessCategory, guessPayment, isMobilePayment, paymentMatches, MOBILE_PAYMENTS, ruleMatches, estimate, bestForCard, sortResults, rankCards, daysUntil, expiringCards, searchLounge, searchTransfer, difficultyOf, couponActive, capInfo, otherOffersOf, stripCouponText, quickQuery, DIFFICULTY_LABELS, portfolioAnalysis, encodeOwned, decodeOwned };
   root.RewardEngine = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

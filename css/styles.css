@@ -428,6 +428,12 @@ input:focus,select:focus,textarea:focus{border-color:var(--brand);outline:none;b
 .cond-row dt{font-weight:900;color:var(--muted);font-size:.92rem;padding-top:1px}
 .cond-row dd{margin:0;font-weight:600;color:var(--ink-2);min-width:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .cond-row.net-row dd{font-weight:900;color:var(--ink);font-size:1.06rem}
+.cond-row dd.cap-unknown{color:var(--muted);font-weight:700}
+.other-offers{margin-top:12px;border:1px solid var(--line);border-radius:14px;padding:4px 14px;background:color-mix(in srgb,var(--muted) 5%,transparent)}
+.other-offers summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:800;color:var(--muted);font-size:.94rem;overflow-wrap:anywhere}
+.other-offers ul{margin:0 0 12px;padding-left:1.15em;color:var(--muted);font-weight:600;line-height:1.55}
+.other-offers li{min-width:0;overflow-wrap:anywhere}
+.other-offers li+li{margin-top:8px}
 .card-foot{
   display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-top:15px;padding-top:14px;
   border-top:1px solid var(--line);min-width:0;

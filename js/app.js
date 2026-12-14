@@ -21,11 +21,13 @@
   function difficultyOf(r) {
     if (r && r.difficulty) return r.difficulty;
     const rule = (r && r.rule) || {};
-    const text = [rule.conditions, rule.plan, r && r.card && r.card.note].filter(Boolean).join(' ');
+    const couponOn = !!(r && r.coupon);
+    const strip = (t) => couponOn ? t : String(t || '').replace(/[^。；]*領券[^。；]*/g, '');
+    const text = [strip(rule.conditions), rule.plan, strip(r && r.card && r.card.note)].filter(Boolean).join(' ');
     if (/新戶/.test(text)) return '限新戶';
     if (/達標|任務|門檻|刷滿|消費滿|資產/.test(text)) return '需達標';
     if (/登錄/.test(text)) return '需登錄';
-    if (rule.coupon || /領券|優惠券|加碼券/.test(text)) return '需領券';
+    if (couponOn || /領券|優惠券|加碼券/.test(text)) return '需領券';
     if (rule.plan && rule.plan !== '一般消費') return '需切換';
     return '無腦刷';
   }
@@ -275,6 +277,24 @@
     return '';
   }
 
+
+  // 上限分列（每月/每年/單筆/領券加碼）；未知顯示「未確認」，不預設無上限。
+  function capRowsHtml(r) {
+    const rows = (r.capRows && r.capRows.length) ? r.capRows
+      : (E.capInfo ? E.capInfo(r.rule || {}, { rawReward: r.rawReward, coupon: r.coupon || null }) : []);
+    if (!rows.length) return `<div class="cond-row"><dt>每月上限</dt><dd class="cap-unknown">未確認</dd></div>`;
+    return rows.map((row) =>
+      `<div class="cond-row"><dt>${esc(row.label)}</dt><dd${row.state === 'unknown' ? ' class="cap-unknown"' : ''}>${esc(row.text)}</dd></div>`).join('');
+  }
+  // 本次不適用的領券優惠：收合在「其他優惠」，不進適用條件、也不影響難度徽章。
+  function otherOffersHtml(r) {
+    const offers = r.otherOffers || [];
+    if (!offers.length) return '';
+    return `<details class="other-offers"><summary>其他優惠（本次消費不適用，${offers.length} 項）</summary>
+      <ul>${offers.map((o) => `<li><strong>${esc(o.name)} +${esc(o.boost)}%</strong>${o.categories && o.categories.length ? `（限${esc(o.categories.join('、'))}）` : ''}${o.cap != null ? `，加碼上限 ${money(o.cap)}` : ''}${o.validity ? `，效期 ${esc(o.validity)}` : ''}${o.note ? `<br>${esc(o.note)}` : ''}${o.claim ? `<br>領取：${esc(o.claim)}` : ''}</li>`).join('')}</ul>
+    </details>`;
+  }
+
   function resultCard(r, idx, isBest, q, opts) {
     opts = opts || {};
     const c = r.card, rule = r.rule || {};
@@ -310,17 +330,18 @@
         </div>
       </div>
       ${needSwitch ? `<div class="switch-note">${ic('swap')}<span>刷之前要先切換至「${esc(rule.plan)}」方案（或符合該方案條件）</span></div>` : ''}
-      ${r.coupon ? `<div class="coupon-note">${ic('ticket')}<span><strong>領券加碼：${esc(r.coupon.name || 'App優惠券')} +${r.coupon.boost}%</strong>（本次加碼 ${money(r.couponReward)}${r.coupon.cap != null ? `，加碼上限 ${money(r.coupon.cap)}` : ''}）<br>領取：${esc(r.coupon.claim || '於銀行App領取優惠券')}${r.coupon.validity ? `<br>效期：${esc(r.coupon.validity)}` : ''}${r.coupon.note ? `<br>${esc(r.coupon.note)}` : ''}</span></div>` : ''}
+      ${r.coupon ? `<div class="coupon-note">${ic('ticket')}<span><strong>領券加碼：${esc(r.coupon.name || 'App優惠券')} +${r.coupon.boost}%</strong>（本次加碼 ${money(r.couponReward)}）<br>領取：${esc(r.coupon.claim || '於銀行App領取優惠券')}${r.coupon.validity ? `<br>效期：${esc(r.coupon.validity)}` : ''}${r.coupon.note ? `<br>${esc(r.coupon.note)}` : ''}</span></div>` : ''}
       <dl class="cond">
         ${showFx ? `<div class="cond-row"><dt>回饋</dt><dd>${money(r.reward)}</dd></div>
         <div class="cond-row"><dt>國外手續費</dt><dd>${fxFee > 0 ? `−${money(fxFee)}（${fxFeeRate}%）` : '免手續費（0%）'}</dd></div>
         <div class="cond-row net-row"><dt>淨回饋</dt><dd>${money(netReward)}</dd></div>` : ''}
-        <div class="cond-row"><dt>適用條件</dt><dd>${esc(rule.conditions || '依銀行公告')}</dd></div>
-        <div class="cond-row"><dt>每月上限</dt><dd>${r.cap == null ? '無上限（或以信用額度為限）' : money(r.cap) + (r.capped ? '（本次金額已達上限）' : '')}</dd></div>
+        <div class="cond-row"><dt>適用條件</dt><dd>${esc(r.conditionsText != null ? r.conditionsText : (rule.conditions || '依銀行公告'))}</dd></div>
+        ${capRowsHtml(r)}
         <div class="cond-row"><dt>權益到期</dt><dd>${esc(c.benefitExpiry)}${expiryTag(c)}</dd></div>
         ${feeText ? `<div class="cond-row"><dt>年費</dt><dd>${esc(feeText)}</dd></div>` : ''}
-        ${c.note ? `<div class="cond-row"><dt>提醒</dt><dd>${esc(c.note)}</dd></div>` : ''}
+        ${(r.noteText != null ? r.noteText : c.note) ? `<div class="cond-row"><dt>提醒</dt><dd>${esc(r.noteText != null ? r.noteText : c.note)}</dd></div>` : ''}
       </dl>
+      ${otherOffersHtml(r)}
       <div class="card-foot">
         <a class="btn secondary small" href="${esc(c.officialUrl)}" target="_blank" rel="noopener">銀行官方說明${ic('ext')}</a>
         <span class="foot-meta">${verified ? `<span class="verified-line">查證 ${esc(verified)}</span>` : ''}${feedbackLink(c, opts.page)}</span>
@@ -424,7 +445,8 @@
         </div>
         <div class="chips-label">熱門情境，點了直接查</div>
         <div class="chips" aria-label="熱門查詢">
-          ${['享鴨','蝦皮','全聯','Netflix','Uber Eats','icash Pay','LINE Pay','日本藥妝'].map((k) => `<button type="button" class="chip" data-kw="${esc(k)}">${esc(k)}</button>`).join('')}
+          ${['享鴨','蝦皮','全聯','Netflix','Uber Eats','icash Pay','LINE Pay'].map((k) => `<button type="button" class="chip" data-kw="${esc(k)}">${esc(k)}</button>`).join('')}
+          <button type="button" class="chip" data-kw="日本藥妝" data-country="JP" data-currency="JPY" data-cat="藥妝" data-pay="實體刷卡">日本藥妝</button>
         </div>
         <button class="btn wide" type="submit">${ic('spark')}立刻查詢</button>
         <p class="meta" style="margin-top:14px">還沒登錄卡片？也可以先查，結果下方會推薦適合申辦的卡。</p>
@@ -454,19 +476,26 @@
 
       ${queryForm(q, 'full', { title: '完整查詢', sub: '可設定付款方式、日期與消費地點，結果更準確。', icon: 'sort' })}
     </div>`;
+    // 快速查詢與完整表單狀態分離：快速查詢一律從台灣/TWD 開始，不繼承上次查詢的國家/幣別/類別/付款方式
+    // （避免點過「日本藥妝」後，手動查「蝦皮」仍被當日本消費）。只有明確的海外情境
+    // （點日本情境標籤，或關鍵字含「日本」）才在該次查詢切換為 JP/JPY。
+    const submitQuick = (kw, amount, explicit) => {
+      const nq = E.quickQuery
+        ? E.quickQuery({ keyword: kw, amount, explicit }, DATA, today())
+        : Object.assign(defaultQuery(), { keyword: kw, amount: Math.max(1, Number(amount || 1000)), date: today() });
+      saveQuery(nq); location.hash = '#results';
+    };
     document.getElementById('quickForm').addEventListener('submit', (e) => {
       e.preventDefault();
       const fd = new FormData(e.target);
-      const kw = String(fd.get('keyword') || '').trim();
-      const nq = Object.assign(getQuery(), { keyword: kw, amount: Math.max(1, Number(fd.get('amount') || 1000)), date: today() });
-      const guessedPay = E.guessPayment ? E.guessPayment(kw, DATA) : null;
-      if (guessedPay) nq.payment = guessedPay;
-      if (kw.includes('日本')) { nq.country = 'JP'; nq.currency = 'JPY'; nq.category = '日本消費'; }
-      saveQuery(nq); location.hash = '#results';
+      submitQuick(String(fd.get('keyword') || '').trim(), fd.get('amount'), null);
     });
     app.querySelectorAll('[data-kw]').forEach((b) => b.addEventListener('click', () => {
       document.getElementById('quickKeyword').value = b.dataset.kw;
-      document.getElementById('quickForm').requestSubmit();
+      const amount = document.getElementById('quickAmount').value;
+      submitQuick(b.dataset.kw, amount, b.dataset.country
+        ? { country: b.dataset.country, currency: b.dataset.currency, category: b.dataset.cat, payment: b.dataset.pay }
+        : null);
     }));
     bindQueryForm('full');
   }
