@@ -8,7 +8,45 @@
     verifiedAt: '2026-12-14',
     disclaimer: '本工具資料為人工整理，僅供參考；回饋、通路認列、上限與活動期限一律依各銀行官網最新公告為準。刷卡前請先確認方案切換、登錄與名額狀態。',
     categories: ['餐飲','網購','超商','超市量販','交通','加油','旅遊訂房','外送','行動支付','百貨','藥妝','影音訂閱','海外消費','日本消費','一般消費'],
-    payments: ['實體刷卡','LINE Pay','街口支付','全支付','PayPay','Apple Pay','Google Pay','台新Pay','玉山Wallet','王品瘋Pay','悠遊付'],
+    payments: ['實體刷卡','LINE Pay','街口支付','全支付','icash Pay','iPASS MONEY','悠遊付','台灣Pay','Pi拍錢包','全盈+PAY','橘子支付','歐付寶','Apple Pay','Google Pay','Samsung Pay','Garmin Pay','台新Pay','玉山Wallet','王品瘋Pay','PX Pay','FamiPay','OPEN錢包','HiPay','中油Pay','PayPay','Alipay支付寶','WeChat Pay微信支付'],
+    /* 付款方式分組（UI 下拉選單 optgroup 用；payments 仍為扁平清單供引擎比對） */
+    paymentGroups: [
+      {label:'常用', payments:['實體刷卡','LINE Pay','街口支付','全支付','icash Pay','iPASS MONEY','悠遊付','台灣Pay']},
+      {label:'電子支付', payments:['Pi拍錢包','全盈+PAY','橘子支付','歐付寶']},
+      {label:'手機感應支付', payments:['Apple Pay','Google Pay','Samsung Pay','Garmin Pay']},
+      {label:'銀行／品牌 Pay', payments:['台新Pay','玉山Wallet','王品瘋Pay','PX Pay','FamiPay','OPEN錢包','HiPay','中油Pay']},
+      {label:'海外支付', payments:['PayPay','Alipay支付寶','WeChat Pay微信支付']}
+    ],
+    /* 關鍵字 -> 付款方式辨識（快速查詢輸入店名＋支付工具時自動帶入） */
+    paymentKeywords: [
+      {payment:'icash Pay', keys:['icash pay','icashpay','icash','愛金卡']},
+      {payment:'iPASS MONEY', keys:['ipass money','ipass','一卡通money','一卡通 money']},
+      {payment:'悠遊付', keys:['悠遊付']},
+      {payment:'台灣Pay', keys:['台灣pay','台灣 pay','twqr','台灣行動支付']},
+      {payment:'Pi拍錢包', keys:['pi拍錢包','pi 拍錢包','拍錢包','pi錢包']},
+      {payment:'全盈+PAY', keys:['全盈+pay','全盈pay','全盈 +pay','全盈支付']},
+      {payment:'橘子支付', keys:['橘子支付','gama pay','gamapay']},
+      {payment:'歐付寶', keys:["歐付寶","o'pay",'opay']},
+      {payment:'全支付', keys:['px pay plus','pxpay plus','全支付px']},
+      {payment:'PX Pay', keys:['px pay','pxpay']},
+      {payment:'中油Pay', keys:['中油pay','中油 pay']},
+      {payment:'FamiPay', keys:['famipay','fami pay','全家pay']},
+      {payment:'OPEN錢包', keys:['open錢包','open 錢包','open wallet']},
+      {payment:'HiPay', keys:['hipay','hi pay','萊爾富pay']},
+      {payment:'LINE Pay', keys:['line pay','linepay']},
+      {payment:'街口支付', keys:['街口支付','街口']},
+      {payment:'全支付', keys:['全支付']},
+      {payment:'Apple Pay', keys:['apple pay','applepay']},
+      {payment:'Google Pay', keys:['google pay','googlepay','gpay']},
+      {payment:'Samsung Pay', keys:['samsung pay','samsungpay','三星pay']},
+      {payment:'Garmin Pay', keys:['garmin pay','garminpay']},
+      {payment:'台新Pay', keys:['台新pay','台新 pay','richart pay']},
+      {payment:'玉山Wallet', keys:['玉山wallet','玉山 wallet','玉山錢包']},
+      {payment:'王品瘋Pay', keys:['王品瘋pay','瘋pay','瘋 pay']},
+      {payment:'PayPay', keys:['paypay']},
+      {payment:'Alipay支付寶', keys:['alipay','支付寶']},
+      {payment:'WeChat Pay微信支付', keys:['wechat pay','微信支付','微信pay']}
+    ],
     countries: [
       {code:'TW',name:'台灣',currency:'TWD',airports:['桃園國際機場 (TPE)','台北松山機場 (TSA)','台中國際機場 (RMQ)','高雄國際機場 (KHH)']},
       {code:'JP',name:'日本',currency:'JPY',airports:['東京成田 (NRT)','東京羽田 (HND)','大阪關西 (KIX)','名古屋中部 (NGO)','福岡 (FUK)','札幌新千歲 (CTS)','沖繩那霸 (OKA)']},
@@ -31,7 +69,7 @@
       {keys:['享鴨','陶板屋','西堤','夏慕尼','石二鍋','青花驕','莆田','藝奇','阪前','oh my!原燒','原燒','王品集團','王品','麥當勞','肯德基','星巴克','路易莎','85度c','咖啡','手搖','餐廳','火鍋','燒肉','壽司','拉麵','聚'],category:'餐飲'},
       {keys:['uber eats','foodpanda','外送','熊貓'],category:'外送'},
       {keys:['蝦皮','momo','pchome','酷澎','coupang','淘寶','天貓','amazon','博客來','東森','網購'],category:'網購'},
-      {keys:['7-11','711','統一超商','全家','萊爾富','ok超商','超商'],category:'超商'},
+      {keys:['7-eleven','7-11','711','統一超商','全家','萊爾富','ok超商','超商'],category:'超商'},
       {keys:['大全聯','全聯','家樂福','好市多','costco','大潤發','超市','量販'],category:'超市量販'},
       {keys:['屈臣氏','康是美','松本清','大國藥妝','唐吉訶德','donki','藥妝','藥局'],category:'藥妝'},
       {keys:['新光三越','sogo','微風','漢神','巨城','遠東百貨','百貨'],category:'百貨'},
@@ -40,7 +78,7 @@
       {keys:['suica','pasmo','icoca','高鐵','台鐵','捷運','悠遊卡','一卡通','uber','55688','計程車','停車','etc','etag','交通卡'],category:'交通'},
       {keys:['agoda','booking.com','booking','klook','kkday','長榮','華航','星宇','訂房','飯店','機票','航空','旅行社'],category:'旅遊訂房'},
       {keys:['netflix','spotify','disney+','disney','youtube','chatgpt','kkbox','訂閱','影音'],category:'影音訂閱'},
-      {keys:['街口','全支付','ipass money','悠遊付','line pay','apple pay','google pay','samsung pay','行動支付'],category:'行動支付'},
+      {keys:['icash pay','icash','愛金卡','ipass money','一卡通','悠遊付','台灣pay','twqr','pi拍錢包','拍錢包','全盈+pay','全盈pay','橘子支付','歐付寶','px pay','中油pay','famipay','open錢包','hipay','街口','全支付','line pay','apple pay','google pay','samsung pay','garmin pay','台新pay','玉山wallet','瘋pay','paypay','alipay','支付寶','微信支付','行動支付','電子支付'],category:'行動支付'},
       {keys:['world gym','健身房','健身'],category:'一般消費'},
       {keys:['日本','東京','大阪','京都','沖繩','日幣'],category:'日本消費'},
       {keys:['海外','國外','外幣'],category:'海外消費'}
@@ -62,6 +100,7 @@
       { id:'esun-unicard', bank:'玉山銀行', name:'UniCard', rewardType:'玉山e point（1點=1元）', benefitExpiry:'2026-12-31', verifiedAt:'2026-12-13', annualFee:3000, annualFeeNote:'首年免年費；每年有消費、使用玉山帳戶自動扣繳或帳單e化期間免年費',
         officialUrl:'https://www.esunbank.com/zh-tw/personal/credit-card/intro/bank-card/unicard', note:'百大指定消費方案於玉山Wallet切換，以每月最後一日最終方案計算。',
         rules:[
+          {plan:'OPEN錢包綁卡回饋',merchantOnly:true,rate:10,cap:60,categories:['超商'],merchants:['7-ELEVEN','7-11','統一超商'],payments:['OPEN錢包'],countries:['TW'],minAmount:300,conditions:'2026/10/1~12/31 OPEN錢包綁本行信用卡於7-ELEVEN/統一集團指定通路單筆滿300元享10% OPENPOINT，每人每月上限60點，限量額滿為止'},
           {plan:'UP選',difficulty:'需達標',rate:4.5,cap:5000,categories:['餐飲','網購','超商','超市量販','交通','加油','旅遊訂房','外送','行動支付','百貨','藥妝','影音訂閱','海外消費','日本消費'],countries:['TW','OVERSEAS','JP'],conditions:'百大指定消費；需完成任務（上月刷滿3萬+平均資產30萬）或以149點e point訂閱；加碼上限5,000點/月'},
           {plan:'任意選',difficulty:'需切換',rate:3.5,cap:1000,categories:['餐飲','網購','超商','超市量販','交通','加油','旅遊訂房','外送','行動支付','百貨','藥妝','影音訂閱','海外消費','日本消費'],countries:['TW','OVERSEAS','JP'],conditions:'需在玉山Wallet自選8家指定消費；加碼上限1,000點/月'},
           {plan:'簡單選',difficulty:'需切換',rate:3,cap:1000,categories:['餐飲','網購','超商','超市量販','交通','加油','旅遊訂房','外送','行動支付','百貨','藥妝','影音訂閱','海外消費','日本消費'],countries:['TW','OVERSEAS','JP'],conditions:'核卡預設方案，百大指定消費皆適用；加碼上限1,000點/月'},
@@ -70,10 +109,11 @@
       { id:'cathay-cube', bank:'國泰世華銀行', name:'CUBE卡', rewardType:'小樹點（1點=1元）', benefitExpiry:'2026-12-31', verifiedAt:'2026-12-13', annualFee:1800, annualFeeNote:'首年免年費；次年申辦電子帳單、年消費滿NT$180,000或正卡年消費滿12次即免年費',
         officialUrl:'https://www.cathay-cube.com.tw/', note:'CUBE App 每日切換方案；Level 2（自扣/本行繳卡費）3%、Level 3（財管貴賓）3.3%、Level 1 為2%，本工具以最高3.3%估算。綁第三方錢包多不適用指定回饋。2027/1/1起小樹點換哩程比例調整（長榮380點、亞洲萬里通390點、華航1,000點換1,000哩），回饋率本身2027條款尚未公告。',
         rules:[
+          {plan:'OPEN錢包綁卡回饋',merchantOnly:true,rate:10,cap:80,categories:['超商'],merchants:['7-ELEVEN','7-11','統一超商'],payments:['OPEN錢包'],countries:['TW'],minAmount:300,conditions:'2026/10/1~12/31 OPEN錢包綁本行信用卡於7-ELEVEN/統一集團指定通路單筆滿300元享10% OPENPOINT，每人每月上限80點，限量額滿為止'},
           {plan:'樂饗購',difficulty:'需切換',rate:3.3,cap:null,categories:['餐飲','外送','百貨','藥妝'],merchants:['王品','享鴨','麥當勞','Uber Eats','foodpanda','屈臣氏','康是美'],countries:['TW'],conditions:'指定百貨、餐飲、外送、藥妝；百貨店中櫃不列入'},
           {plan:'玩數位',difficulty:'需切換',rate:3.3,cap:null,categories:['網購','影音訂閱'],merchants:['蝦皮','momo','PChome','酷澎','淘寶','Netflix','Spotify','ChatGPT'],countries:['TW','OVERSEAS'],conditions:'指定電商與訂閱；訂閱扣款當天須切在此方案'},
           {plan:'趣旅行',difficulty:'需切換',rate:3.3,cap:null,categories:['旅遊訂房','交通','海外消費','日本消費'],countries:['TW','OVERSEAS','JP'],conditions:'海外實體、航空官網、訂房平台、高鐵/Uber等指定通路'},
-          {plan:'集精選',difficulty:'需切換',rate:2,cap:null,categories:['超商','超市量販'],countries:['TW'],conditions:'指定超商/量販通路，各等級皆2%'},
+          {plan:'集精選',difficulty:'需切換',rate:2,cap:null,categories:['超商','超市量販'],countries:['TW'],conditions:'指定超商/量販通路，各等級皆2%（含7-ELEVEN OPEN錢包、全家FamiPay、PX Pay店內消費；全支付須改切全支付方案）'},
           {plan:'全支付',difficulty:'需切換',rate:2,cap:null,categories:['一般消費','超商','超市量販','餐飲'],payments:['全支付'],countries:['TW'],conditions:'以全支付付款之指定通路'},
           {plan:'固定回饋',difficulty:'無腦刷',rate:2.5,cap:null,categories:['海外消費','日本消費'],countries:['OVERSEAS','JP'],conditions:'切入後鎖定至2026/12/31，免切換'},
           {plan:'固定回饋',difficulty:'無腦刷',rate:1.2,cap:null,categories:['一般消費'],countries:['TW'],conditions:'切入後鎖定至2026/12/31；超商、全聯等不適用'},
@@ -82,14 +122,21 @@
       { id:'esun-ubear', bank:'玉山銀行', name:'U Bear卡', rewardType:'現金回饋（折抵帳單）', benefitExpiry:'2027-02-28', verifiedAt:'2026-12-13', annualFee:3000, annualFeeNote:'首年免年費；次年起帳單e化、玉山帳戶自動扣繳或任消費一筆，任一即免年費',
         officialUrl:'https://www.esunbank.com/zh-tw/personal/credit-card/intro/bank-card/u-bear', note:'網路消費與指定行動支付加碼上限每期150元。',
         rules:[
+          {plan:'OPEN錢包綁卡回饋',merchantOnly:true,rate:10,cap:60,categories:['超商'],merchants:['7-ELEVEN','7-11','統一超商'],payments:['OPEN錢包'],countries:['TW'],minAmount:300,conditions:'2026/10/1~12/31 OPEN錢包綁本行信用卡於7-ELEVEN/統一集團指定通路單筆滿300元享10% OPENPOINT，每人每月上限60點，限量額滿為止'},
+          {plan:'中油Pay加油加碼',merchantOnly:true,difficulty:'需登錄',rate:6,cap:250,categories:['加油'],merchants:['中油','台灣中油'],payments:['中油Pay'],countries:['TW'],conditions:'綁中油Pay於中油直營站加油享網路消費最高3%（加碼上限150元/期）；當月直營站加油累積滿3,000元並登錄再加碼3% e point（上限100點/月、限量20,000名），合計最高6%（加碼活動至2026/12/31）'},
+          {plan:'icash Pay綁卡7-ELEVEN回饋',merchantOnly:true,difficulty:'需登錄',rate:6,cap:200,categories:['超商'],merchants:['7-ELEVEN','7-11','統一超商'],payments:['icash Pay'],countries:['TW'],conditions:'2026/7/1~12/31 icash Pay綁U Bear於7-ELEVEN消費享6% OPENPOINT，每歸戶每月上限200點；每月15日10:00登錄、限6,000名/月'},
           {plan:'指定數位訂閱',merchantOnly:true,rate:10,cap:100,categories:['影音訂閱'],merchants:['Netflix','Spotify','Disney+','PlayStation'],countries:['TW','OVERSEAS'],conditions:'指定訂閱平台；每期回饋上限約100元'},
           {plan:'網路消費',rate:3,cap:150,categories:['網購','外送'],countries:['TW'],conditions:'含基本1%＋加碼2%，加碼每期上限150元；需帳單e化'},
-          {plan:'指定行動支付',rate:3,cap:150,categories:['一般消費','餐飲','超商','超市量販'],payments:['LINE Pay','街口支付','悠遊付'],countries:['TW'],conditions:'指定行動支付消費，含基本1%＋加碼2%，加碼每期上限150元'},
+          {plan:'指定行動支付',rate:3,cap:150,categories:['一般消費','餐飲','超商','超市量販'],payments:['LINE Pay','街口支付','悠遊付','icash Pay','iPASS MONEY','Pi拍錢包','橘子支付','歐付寶','全支付','OPEN錢包','中油Pay','玉山Wallet'],countries:['TW'],conditions:'指定行動支付/網路消費，含基本1%＋加碼2%，加碼每期上限150元；便利商店、繳費等特定通路排除（icash Pay於7-ELEVEN另有OPENPOINT活動）'},
           {plan:'一般消費',rate:1,cap:null,categories:['*'],countries:['*'],conditions:'需帳單e化＋玉山帳戶自動扣繳；僅一項為0.5%'}
         ], lounge:null, transfer:null },
       { id:'ubot-laidian', bank:'聯邦銀行', name:'賴點卡', rewardType:'LINE POINTS（1點=1元）', benefitExpiry:'2026-12-31', verifiedAt:'2026-12-13', annualFee:2000, annualFeeNote:'首年免年費；使用電子化帳單且有效期間內免年費，或年消費達NT$60,000折抵次年年費（附卡NT$1,000）',
         officialUrl:'https://activity.ubot.com.tw/2026LaiDianCard/index.htm', note:'需申辦電子帳單並綁定LINE Pay。',
         rules:[
+          {plan:'OPEN錢包綁卡回饋',merchantOnly:true,rate:10,cap:100,categories:['超商'],merchants:['7-ELEVEN','7-11','統一超商'],payments:['OPEN錢包'],countries:['TW'],minAmount:100,conditions:'2026/10/1~12/31 OPEN錢包綁本行信用卡於7-ELEVEN/統一集團指定通路單筆滿100元享10% OPENPOINT，每人每月上限100點，限量額滿為止'},
+          {plan:'HiPay萊爾富現折',merchantOnly:true,rate:5,cap:null,categories:['超商'],merchants:['萊爾富'],payments:['HiPay'],countries:['TW'],conditions:'2026年HiPay綁聯邦信用卡於萊爾富消費5%現折不限金額無上限（菸品、櫃台酒、E購卡、代收代售排除；不另給卡片原始回饋）'},
+          {plan:'iPASS MONEY萊爾富現折',merchantOnly:true,rate:10,cap:null,categories:['超商'],merchants:['萊爾富'],payments:['iPASS MONEY'],countries:['TW'],conditions:'2026/5/1~12/31 iPASS MONEY綁聯邦信用卡於萊爾富付款碼結帳不限金額10%現折無上限（菸品、代收代售、服務費、EC取貨付款排除）'},
+          {plan:'iPASS MONEY綁卡回饋',rate:10,cap:50,categories:['行動支付'],payments:['iPASS MONEY'],countries:['TW'],minAmount:200,conditions:'2026/7/1~12/31 iPASS MONEY綁聯邦信用卡單筆滿200元享10%一卡通綠點，每人每月上限50點、每月總上限25萬點，經常月初額滿，消費前請查APP公告'},
           {plan:'偶數日指定通路',difficulty:'需達標',rate:7,cap:150,categories:['餐飲','超商','超市量販','百貨','藥妝'],payments:['LINE Pay'],countries:['TW'],evenDayOnly:true,minAmount:100,conditions:'每月偶數日、LINE Pay指定通路單筆滿100元加碼5%（上限150點/月，總量有限常提前額滿）＋基本與LINE Pay加碼'},
           {plan:'LINE Pay加碼',rate:2,cap:200,categories:['一般消費','餐飲','網購','超商','超市量販','百貨'],payments:['LINE Pay'],countries:['TW'],minAmount:100,conditions:'LINE Pay單筆滿100元加碼1%，上限200點/月'},
           {plan:'國外消費',rate:3,cap:null,categories:['海外消費','日本消費'],countries:['OVERSEAS','JP'],conditions:'外幣請款之國外一般消費'},
@@ -112,6 +159,7 @@
       { id:'hsbc-liveplus', bank:'滙豐銀行', name:'Live+現金回饋卡', rewardType:'現金積點（1點=1元）', benefitExpiry:'2026-12-31', verifiedAt:'2026-12-13', annualFee:0, annualFeeNote:'首年免年費；使用電子或行動帳單終身免年費（或前一年消費滿NT$80,000或12次免次年年費）',
         officialUrl:'https://www.hsbc.com.tw/credit-cards/', note:'餐飲/購物/娛樂加碼3%每期上限888點；自扣加碼1%上限200點。本工具以含自扣估算。',
         rules:[
+          {plan:'icash Pay綁卡7-ELEVEN回饋',merchantOnly:true,rate:10,cap:100,categories:['超商'],merchants:['7-ELEVEN','7-11','統一超商'],payments:['icash Pay'],countries:['TW'],minAmount:150,conditions:'2026/7/1~12/31 icash Pay綁本行信用卡於7-ELEVEN實體門市單筆滿150元享10% OPENPOINT，每戶每月上限100點，銀行總額度限量額滿為止'},
           {plan:'精選國家餐飲',rate:5.88,cap:888,categories:['餐飲','日本消費'],countries:['JP','SG','MY','VN'],conditions:'日本等7國指定餐飲通路；需滙豐帳戶自動扣繳'},
           {plan:'餐飲/購物/娛樂',rate:4.88,cap:888,categories:['餐飲','百貨'],merchants:['王品','享鴨','星巴克','新光三越'],countries:['TW','OVERSEAS'],conditions:'指定餐飲、購物、娛樂通路；需自動扣繳；歐盟/英國實體排除'},
           {plan:'一般消費',rate:1.88,cap:200,categories:['*'],countries:['*'],conditions:'基本0.88%無上限＋自扣加碼1%（上限200點/期）'}
@@ -135,19 +183,22 @@
       { id:'first-ileo', bank:'第一銀行', name:'iLEO信用卡', rewardType:'現金回饋', benefitExpiry:'2026-12-31', verifiedAt:'2026-12-13', annualFee:1200, annualFeeNote:'首年免年費；次年起申請電子帳單成功或任消費1筆，即免次年年費',
         officialUrl:'https://card.firstbank.com.tw/', note:'指定網購加碼需每月登錄、限量。',
         rules:[
+          {plan:'台灣Pay掃碼回饋',rate:3,cap:100,categories:['行動支付'],payments:['台灣Pay'],countries:['TW'],minAmount:1000,conditions:'基本0.5%＋指定支付單筆滿1,000元加碼1%（上限200元/期）＋台灣Pay每筆1.5%刷卡金（每戶每月上限100元）；需一銀帳戶扣繳＋電子帳單，至2026/12/31'},
           {plan:'指定網購',merchantOnly:true,rate:3,cap:1000,categories:['網購'],merchants:['momo','蝦皮'],countries:['TW'],minAmount:1000,conditions:'單筆滿1,000元，需分別登錄且限量，上限1,000元/月'},
-          {plan:'指定支付',rate:1.5,cap:200,categories:['一般消費','餐飲','超商','超市量販'],payments:['LINE Pay','街口支付','Apple Pay','Google Pay'],countries:['TW'],minAmount:1000,conditions:'單筆滿1,000元加碼1%，上限200元/期；需一銀帳戶扣繳＋電子帳單'},
+          {plan:'指定支付',rate:1.5,cap:200,categories:['一般消費','餐飲','超商','超市量販'],payments:['台灣Pay','LINE Pay','街口支付','Apple Pay','Google Pay','Samsung Pay'],countries:['TW'],minAmount:1000,conditions:'單筆滿1,000元加碼1%，上限200元/期；需一銀帳戶扣繳＋電子帳單'},
           {plan:'一般消費',rate:0.5,cap:null,categories:['*'],countries:['*'],conditions:'基本回饋無上限'}
         ], lounge:null, transfer:null },
       { id:'mega-esec', bank:'兆豐銀行', name:'e秒刷鈦金卡', rewardType:'現金回饋', benefitExpiry:'2026-12-31', verifiedAt:'2026-12-13', annualFee:2400, annualFeeNote:'首三年免年費；第四年起申請電子帳單期間免年費，或前年度刷卡2次/累積消費滿NT$3,000免年費',
         officialUrl:'https://www.megabank.com.tw/personal/credit-card', note:'網購回饋為主。',
         rules:[
+          {plan:'OPEN錢包綁卡回饋',merchantOnly:true,rate:10,cap:50,categories:['超商'],merchants:['7-ELEVEN','7-11','統一超商'],payments:['OPEN錢包'],countries:['TW'],minAmount:200,conditions:'2026/10/1~12/31 OPEN錢包綁本行信用卡於7-ELEVEN/統一集團指定通路單筆滿200元享10% OPENPOINT，每人每月上限50點，限量額滿為止'},
           {plan:'網購',rate:3,cap:200,categories:['網購','旅遊訂房','影音訂閱'],countries:['TW','OVERSEAS'],conditions:'國內外網購2.5%（上限200元/月）＋電子帳單與兆豐帳戶自扣加碼0.5%無上限'},
           {plan:'一般消費',rate:0.5,cap:null,categories:['*'],countries:['*'],conditions:'基本回饋約略估算，依銀行公告'}
         ], lounge:null, transfer:null },
       { id:'ctbc-linepay', bank:'中國信託', name:'LINE Pay卡', rewardType:'LINE POINTS（1點=1元）', benefitExpiry:'2026-12-31', verifiedAt:'2026-12-13', annualFee:1800, annualFeeNote:'御璽/晶緻/商務御璽卡年費，首年免年費；年消費NT$60,000或12次或綁定任務（電子/行動帳單、自扣、綁定LINE Pay）任一免年費（無限/極緻卡NT$5,000）',
         officialUrl:'https://www.ctbcbank.com/', note:'指定商店加碼需官網登錄、限量。',
         rules:[
+          {plan:'OPEN錢包綁卡回饋',merchantOnly:true,rate:10,cap:80,categories:['超商'],merchants:['7-ELEVEN','7-11','統一超商'],payments:['OPEN錢包'],countries:['TW'],minAmount:300,conditions:'2026/10/1~12/31 OPEN錢包綁本行信用卡於7-ELEVEN/統一集團指定通路單筆滿300元享10% OPENPOINT，每人每月上限80點，限量額滿為止'},
           {plan:'指定商店加碼',rate:5,cap:300,categories:['餐飲','網購','超市量販','旅遊訂房'],merchants:['蝦皮','淘寶','家樂福','Uber Eats','星巴克','Trip.com'],payments:['LINE Pay'],countries:['TW'],conditions:'指定通路登錄加碼，實際%數與上限依活動公告（約略估算）'},
           {plan:'國外實體',rate:2.8,cap:null,categories:['海外消費','日本消費'],countries:['OVERSEAS','JP'],conditions:'國外實體商店無上限'},
           {plan:'一般消費',rate:1,cap:null,categories:['*'],countries:['*'],conditions:'國內外一般消費1%無上限（綁LINE Pay）'}
@@ -155,6 +206,7 @@
       { id:'fubon-j', bank:'台北富邦銀行', name:'J卡', rewardType:'LINE POINTS／現金回饋', benefitExpiry:'2026-12-31', verifiedAt:'2026-12-13', annualFee:1800, annualFeeNote:'首年免年費；次年正附卡合併年消費NT$60,000或12次免年費；2026/12/31前電子帳單、綁定LINE官方帳號或自扣任一亦免',
         officialUrl:'https://www.fubon.com/banking/', note:'日韓泰加碼需登錄、單筆滿1,000元。',
         rules:[
+          {plan:'OPEN錢包綁卡回饋',merchantOnly:true,rate:10,cap:50,categories:['超商'],merchants:['7-ELEVEN','7-11','統一超商'],payments:['OPEN錢包'],countries:['TW'],minAmount:200,conditions:'2026/10/1~12/31 OPEN錢包綁本行信用卡於7-ELEVEN/統一集團指定通路單筆滿200元享10% OPENPOINT，每人每月上限50點，限量額滿為止'},
           {plan:'日本交通卡儲值',merchantOnly:true,rate:10,cap:200,categories:['交通','日本消費'],merchants:['Suica','PASMO','ICOCA'],payments:['Apple Pay'],countries:['JP'],minAmount:2000,conditions:'Apple Pay儲值單筆滿2,000元，需登錄，每季加碼上限200元'},
           {plan:'日韓泰實體',rate:6,cap:1000,categories:['海外消費','日本消費','餐飲','藥妝','百貨'],countries:['JP','KR','TH'],minAmount:1000,conditions:'基本3%＋加碼3%（單筆滿1,000元、需登錄，加碼每季上限1,000元）'},
           {plan:'一般消費',rate:0.5,cap:null,categories:['*'],countries:['TW'],conditions:'國內一般消費基本回饋'}
@@ -162,6 +214,7 @@
       { id:'cathay-eva', bank:'國泰世華銀行', name:'長榮航空聯名卡（極致無限卡）', rewardType:'長榮哩程（等值估算）', benefitExpiry:'2026-12-31', verifiedAt:'2026-12-13', annualFee:20000, annualFeeNote:'極致無限卡正卡年費，無免年費條件（首年免年費僅適用御璽卡）',
         officialUrl:'https://www.cathay-cube.com.tw/cathaybk/personal/product/credit-card/cards/eva', note:'哩程價值因兌換方式而異，本工具以1哩約NT$0.34換算排序。',
         rules:[
+          {plan:'OPEN錢包綁卡回饋',merchantOnly:true,rate:10,cap:80,categories:['超商'],merchants:['7-ELEVEN','7-11','統一超商'],payments:['OPEN錢包'],countries:['TW'],minAmount:300,conditions:'2026/10/1~12/31 OPEN錢包綁本行信用卡於7-ELEVEN/統一集團指定通路單筆滿300元享10% OPENPOINT，每人每月上限80點，限量額滿為止'},
           {plan:'海外/長榮官網',rate:3.4,cap:null,categories:['海外消費','日本消費','旅遊訂房'],merchants:['長榮航空','EVA'],countries:['OVERSEAS','JP'],conditions:'最優10元=1哩（長榮官網購票、機上免稅、海外指定消費）'},
           {plan:'一般消費',rate:1.7,cap:null,categories:['*'],countries:['*'],conditions:'國內約20元=1哩'}
         ],
@@ -178,6 +231,8 @@
       { id:'esun-world', bank:'玉山銀行', name:'世界卡', rewardType:'現金回饋／玉山e point', benefitExpiry:'2026-12-31', verifiedAt:'2026-12-13', annualFee:10000, annualFeeNote:'首年免年費；次年起正卡年費NT$10,000，正附卡合併年消費滿NT$500,000免次年年費',
         officialUrl:'https://www.esunbank.com/zh-tw/personal/credit-card/intro', note:'邀請制頂級卡，權益依財管會員等級。',
         rules:[
+          {plan:'全支付綁卡店外回饋',rate:3,cap:30,categories:['行動支付'],payments:['全支付'],countries:['TW'],conditions:'2026/6/29~2027/1/3 玉山信用卡綁全支付於全聯/大全聯以外通路消費最高3%全點，每會員每週上限30點、每週總限量80,000點'},
+          {plan:'OPEN錢包綁卡回饋',merchantOnly:true,rate:10,cap:60,categories:['超商'],merchants:['7-ELEVEN','7-11','統一超商'],payments:['OPEN錢包'],countries:['TW'],minAmount:300,conditions:'2026/10/1~12/31 OPEN錢包綁本行信用卡於7-ELEVEN/統一集團指定通路單筆滿300元享10% OPENPOINT，每人每月上限60點，限量額滿為止'},
           {plan:'國外實體加碼',rate:3,cap:null,categories:['海外消費','日本消費'],countries:['OVERSEAS','JP'],conditions:'登錄後國外實體最高約3%（依會員等級）'},
           {plan:'國外消費',rate:1,cap:null,categories:['海外消費','日本消費'],countries:['OVERSEAS','JP'],conditions:'國外一般消費1%現金回饋無上限'},
           {plan:'一般消費',rate:0.2,cap:null,categories:['*'],countries:['TW'],conditions:'國內0.2% e point無上限'}
@@ -209,13 +264,17 @@
       { id:'esun-pi', bank:'玉山銀行', name:'Pi拍錢包信用卡', rewardType:'P幣（1點=1元）', benefitExpiry:'2027-02-28', verifiedAt:'2026-12-14', annualFee:3000, annualFeeNote:'首年免年費；次年起帳單e化、玉山帳戶自動扣繳或任消費一筆即免年費',
         officialUrl:'https://www.esunbank.com/zh-tw/personal/credit-card/intro/co-branded-card/pi-card', note:'月刷滿3萬一般消費最高3%，P幣效期僅180天須留意。',
         rules:[
-          {plan:'Pi拍錢包通路加碼',merchantOnly:true,merchants:['Pi拍錢包'],rate:5,cap:300,categories:['行動支付'],countries:['TW'],minAmount:499,conditions:'須綁定Pi拍錢包App、登錄活動並申辦玉山台幣帳戶自動扣繳，單筆滿499元；每月每歸戶上限300 P幣'},
+          {plan:'全支付綁卡店外回饋',rate:3,cap:30,categories:['行動支付'],payments:['全支付'],countries:['TW'],conditions:'2026/6/29~2027/1/3 玉山信用卡綁全支付於全聯/大全聯以外通路消費最高3%全點，每會員每週上限30點、每週總限量80,000點'},
+          {plan:'OPEN錢包綁卡回饋',merchantOnly:true,rate:10,cap:60,categories:['超商'],merchants:['7-ELEVEN','7-11','統一超商'],payments:['OPEN錢包'],countries:['TW'],minAmount:300,conditions:'2026/10/1~12/31 OPEN錢包綁本行信用卡於7-ELEVEN/統一集團指定通路單筆滿300元享10% OPENPOINT，每人每月上限60點，限量額滿為止'},
+          {plan:'Pi拍錢包通路加碼',rate:5,cap:300,categories:['行動支付'],payments:['Pi拍錢包'],countries:['TW'],minAmount:499,conditions:'須綁定Pi拍錢包App、登錄活動並申辦玉山台幣帳戶自動扣繳，單筆滿499元；每月每歸戶上限300 P幣'},
           {plan:'一般消費滿額加碼',rate:3,cap:3000,categories:['一般消費','海外消費','日本消費'],countries:['*'],conditions:'須登錄（活動期間登錄1次）；每月國內外一般消費累積滿30,000元加碼2%至最高3%，加碼每月上限3,000 P幣；滿10,000~29,999元僅最高1.8%'},
           {plan:'一般消費',rate:1,cap:null,categories:['*'],countries:['*'],conditions:'須綁定Pi拍錢包App並申請帳單e化，未申辦帳單e化僅0.3%；P幣效期180天'}
         ], lounge:null, transfer:null },
       { id:'esun-starlux', bank:'玉山銀行', name:'星宇航空聯名卡', rewardType:'星宇航空COSMILE哩程（等值估算）', benefitExpiry:'2026-12-31', verifiedAt:'2026-12-14', annualFee:6000, annualFeeNote:'世界卡正卡年費，無免年費條件，須繳全額年費',
         officialUrl:'https://event.esunbank.com.tw/credit/starlux_card/index.html', note:'以世界卡計國外10元1哩；哩程以1哩約NT$0.34換算排序。',
         rules:[
+          {plan:'全支付綁卡店外回饋',rate:3,cap:30,categories:['行動支付'],payments:['全支付'],countries:['TW'],conditions:'2026/6/29~2027/1/3 玉山信用卡綁全支付於全聯/大全聯以外通路消費最高3%全點，每會員每週上限30點、每週總限量80,000點'},
+          {plan:'OPEN錢包綁卡回饋',merchantOnly:true,rate:10,cap:60,categories:['超商'],merchants:['7-ELEVEN','7-11','統一超商'],payments:['OPEN錢包'],countries:['TW'],minAmount:300,conditions:'2026/10/1~12/31 OPEN錢包綁本行信用卡於7-ELEVEN/統一集團指定通路單筆滿300元享10% OPENPOINT，每人每月上限60點，限量額滿為止'},
           {plan:'國外消費（世界卡）',rate:3.4,cap:null,categories:['海外消費','日本消費'],countries:['OVERSEAS','JP'],conditions:'世界卡國外10元=1哩（商務鈦金卡15元、鈦金卡20元）；須繳全額年費（世界卡年費NT$6,000）'},
           {plan:'星宇航空指定通路2倍哩程',merchantOnly:true,rate:3.4,cap:null,categories:['旅遊訂房'],merchants:['星宇航空'],countries:['*'],conditions:'星宇官網/App購票等指定通路哩程2倍（含基本哩程），世界卡國內購票約10元=1哩；第三方支付不適用'},
           {plan:'國內一般消費（世界卡）',rate:1.7,cap:null,categories:['*'],countries:['TW'],conditions:'世界卡國內20元=1哩（商務鈦金卡25元、鈦金卡28元）；須繳全額年費'}
@@ -223,6 +282,7 @@
       { id:'cathay-shopee', bank:'國泰世華銀行', name:'蝦皮購物聯名卡', rewardType:'蝦幣（1蝦幣=1元）', benefitExpiry:'2026-12-31', verifiedAt:'2026-12-14', annualFee:1800, annualFeeNote:'首年免年費；次年起年消費滿NT$30,000或6筆，或申辦電子帳單並任刷一筆即免年費',
         officialUrl:'https://www.cathaybk.com.tw/cathaybk/Personal/Credit-Card/Cards/choose-card-s1/', note:'蝦皮商城月累積滿3,000元最高4%蝦幣，站外僅0.5%。',
         rules:[
+          {plan:'OPEN錢包綁卡回饋',merchantOnly:true,rate:10,cap:80,categories:['超商'],merchants:['7-ELEVEN','7-11','統一超商'],payments:['OPEN錢包'],countries:['TW'],minAmount:300,conditions:'2026/10/1~12/31 OPEN錢包綁本行信用卡於7-ELEVEN/統一集團指定通路單筆滿300元享10% OPENPOINT，每人每月上限80點，限量額滿為止'},
           {plan:'指定交通外送旅遊通路',rate:7,cap:3000,categories:['外送','交通','旅遊訂房'],merchants:['Uber Eats','foodpanda','高鐵','台鐵','KKday','Klook'],countries:['TW'],conditions:'須登錄，每波限量10,000名，加碼6.5%每波每戶上限3,000蝦幣（含原權益0.5%合計7%），分波登錄'},
           {plan:'蝦皮商城消費',merchantOnly:true,difficulty:'需達標',rate:4,cap:null,categories:['網購'],merchants:['蝦皮'],countries:['TW'],conditions:'每月蝦皮累積消費滿NT$3,000才享國泰加碼至2%（含一般0.5%），再加蝦皮商城2%；國泰全站加碼每年度上限20,000蝦幣；LINE Pay/街口/跨境交易不適用'},
           {plan:'一般消費',fxFeeWaived:true,rate:0.5,cap:null,categories:['*'],countries:['*'],conditions:'站外及海外消費0.5%蝦幣，海外免手續費'}
@@ -230,18 +290,21 @@
       { id:'cathay-asia-miles', bank:'國泰世華銀行', name:'亞洲萬里通聯名卡', rewardType:'亞洲萬里通里數（等值估算）', benefitExpiry:'2026-12-31', verifiedAt:'2026-12-14', annualFee:588, annualFeeNote:'白金卡正卡年費（首年免年費僅適用里享卡；世界卡NT$8,000、鈦金商務卡NT$1,800）',
         officialUrl:'https://www.cathaybk.com.tw/cathaybk/Personal/Credit-Card/Cards/choose-card-s1/', note:'以白金卡計：哩程加速器特店15元=1里、一般30元=1里；1里約NT$0.34換算。',
         rules:[
+          {plan:'OPEN錢包綁卡回饋',merchantOnly:true,rate:10,cap:80,categories:['超商'],merchants:['7-ELEVEN','7-11','統一超商'],payments:['OPEN錢包'],countries:['TW'],minAmount:300,conditions:'2026/10/1~12/31 OPEN錢包綁本行信用卡於7-ELEVEN/統一集團指定通路單筆滿300元享10% OPENPOINT，每人每月上限80點，限量額滿為止'},
           {plan:'哩程加速器指定特店（白金卡）',rate:2.27,cap:1133,categories:['網購','旅遊訂房','海外消費','餐飲','藥妝'],merchants:['蝦皮','Klook','星巴克','屈臣氏'],countries:['*'],conditions:'白金卡15元=1里，每月帳單消費上限NT$50,000（約換算回饋上限NT$1,133），超額回一般速度；世界卡/鈦商卡10元=1里'},
           {plan:'一般消費（白金卡）',rate:1.13,cap:null,categories:['*'],countries:['*'],conditions:'白金卡/里享卡30元=1里，鈦商卡25元=1里，世界卡22元=1里'}
         ], lounge:null, transfer:null },
       { id:'ctbc-lol', bank:'中國信託', name:'英雄聯盟卡', rewardType:'現金回饋', benefitExpiry:'2026-12-31', verifiedAt:'2026-12-14', annualFee:1800, annualFeeNote:'首年免年費；年消費NT$60,000或12次或綁定任務（電子/行動帳單、自扣、綁定LINE官方帳號）任一免年費（附卡NT$900）',
         officialUrl:'https://www.ctbcbank.com/', note:'2025/10起停發新卡，既有持卡人僅剩國內1%／國外實體2.5%。',
         rules:[
+          {plan:'OPEN錢包綁卡回饋',merchantOnly:true,rate:10,cap:80,categories:['超商'],merchants:['7-ELEVEN','7-11','統一超商'],payments:['OPEN錢包'],countries:['TW'],minAmount:300,conditions:'2026/10/1~12/31 OPEN錢包綁本行信用卡於7-ELEVEN/統一集團指定通路單筆滿300元享10% OPENPOINT，每人每月上限80點，限量額滿為止'},
           {plan:'國外實體消費',rate:2.5,cap:null,categories:['海外消費','日本消費'],countries:['OVERSEAS','JP'],conditions:'僅限國外實體商店面對面交易，跨境網購僅享國內1%；指定數位通路加碼已取消'},
           {plan:'國內一般消費',rate:1,cap:null,categories:['*'],countries:['TW'],conditions:'無上限；2025年10月31日起停止新申辦，僅既有持卡人可續用'}
         ], lounge:null, transfer:null },
       { id:'ctbc-foodpanda', bank:'中國信託', name:'foodpanda聯名卡', rewardType:'胖達幣（1胖達幣=1元）', benefitExpiry:'2026-12-31', verifiedAt:'2026-12-14', annualFee:1800, annualFeeNote:'首年免年費；年消費NT$60,000或12次或綁定任務（電子/行動帳單、自扣等）任一免年費（附卡NT$900）',
         officialUrl:'https://mkt.ctbcbank.com/long/creditcard/foodpanda/index.html', note:'foodpanda單筆滿288元最高5%胖達幣，加碼每月上限200元。',
         rules:[
+          {plan:'OPEN錢包綁卡回饋',merchantOnly:true,rate:10,cap:80,categories:['超商'],merchants:['7-ELEVEN','7-11','統一超商'],payments:['OPEN錢包'],countries:['TW'],minAmount:300,conditions:'2026/10/1~12/31 OPEN錢包綁本行信用卡於7-ELEVEN/統一集團指定通路單筆滿300元享10% OPENPOINT，每人每月上限80點，限量額滿為止'},
           {plan:'foodpanda平台消費',merchantOnly:true,difficulty:'需達標',rate:5,cap:200,categories:['外送'],merchants:['foodpanda'],countries:['TW'],minAmount:288,conditions:'單筆滿NT$288享5%、未滿2%（皆含一般1%）；加碼每戶每月上限200胖達幣，全行每月總上限250萬元達上限即停；須綁定pandapay錢包'},
           {plan:'國外實體商店消費',rate:2,cap:null,categories:['海外消費','日本消費'],countries:['OVERSEAS','JP'],conditions:'須為實體卡或行動支付面對面交易，網路與第三方支付不算；含一般1%'},
           {plan:'一般消費',rate:1,cap:null,categories:['*'],countries:['*'],conditions:'國內外一般消費1%胖達幣無上限'}
@@ -249,6 +312,7 @@
       { id:'ctbc-agoda', bank:'中國信託', name:'Agoda聯名卡', rewardType:'A金（1 A金=1元）', benefitExpiry:'2026-12-31', verifiedAt:'2026-12-14', annualFee:1800, annualFeeNote:'首年免年費；次年起年消費達NT$60,000（正附卡合併）免次年年費',
         officialUrl:'https://www.ctbcbank.com/content/dam/minisite/long/creditcard/AgodaCard/index.html', note:'Agoda官網3%、國外2.5%、國內1% A金皆無上限；A金僅能折抵Agoda訂房。',
         rules:[
+          {plan:'OPEN錢包綁卡回饋',merchantOnly:true,rate:10,cap:80,categories:['超商'],merchants:['7-ELEVEN','7-11','統一超商'],payments:['OPEN錢包'],countries:['TW'],minAmount:300,conditions:'2026/10/1~12/31 OPEN錢包綁本行信用卡於7-ELEVEN/統一集團指定通路單筆滿300元享10% OPENPOINT，每人每月上限80點，限量額滿為止'},
           {plan:'Agoda官網訂房',merchantOnly:true,rate:3,cap:null,categories:['旅遊訂房'],merchants:['Agoda'],countries:['*'],conditions:'生日當月Agoda官網最高6%（加碼3%上限150 A金）；A金效期2年，僅能折抵Agoda訂房、不可換現金，須完成Agoda會員升等綁定'},
           {plan:'國外消費',rate:2.5,cap:null,categories:['海外消費','日本消費'],countries:['OVERSEAS','JP'],conditions:'含一般1%加國外加碼1.5%，不含Agoda官網消費，無上限'},
           {plan:'一般消費',rate:1,cap:null,categories:['*'],countries:['TW'],conditions:'1% A金無上限'}
@@ -256,12 +320,14 @@
       { id:'fubon-momo', bank:'台北富邦銀行', name:'momo卡', rewardType:'mo幣（1元=1元）／店外現金回饋', benefitExpiry:'2026-12-31', verifiedAt:'2026-12-14', annualFee:1800, annualFeeNote:'首年免年費；次年起正附卡合併消費達NT$60,000或12次免年費，2026/12/31前momo通路任刷一筆/電子帳單/綁定LINE官方帳號/富邦帳戶自動扣繳任一亦免年費',
         officialUrl:'https://www.fubon.com/banking/Personal/credit_card/all_card/momo/momo.htm', note:'momo通路3% mo幣，店外與海外一般消費1%現金回饋無上限。',
         rules:[
+          {plan:'OPEN錢包綁卡回饋',merchantOnly:true,rate:10,cap:50,categories:['超商'],merchants:['7-ELEVEN','7-11','統一超商'],payments:['OPEN錢包'],countries:['TW'],minAmount:200,conditions:'2026/10/1~12/31 OPEN錢包綁本行信用卡於7-ELEVEN/統一集團指定通路單筆滿200元享10% OPENPOINT，每人每月上限50點，限量額滿為止'},
           {plan:'momo通路消費',merchantOnly:true,rate:3,cap:2000,categories:['網購'],merchants:['momo'],countries:['TW'],conditions:'免登錄；2026年10月至2027年1月結帳帳單每期上限2,000 mo幣，其餘期間每期上限1,000 mo幣；第三方支付及分期交易不適用3%'},
           {plan:'店外及海外一般消費',rate:1,cap:null,categories:['*'],countries:['*'],conditions:'現金回饋無上限，限折抵次6期帳單中momo卡新增一般消費及保費，逾期未折抵歸零'}
         ], lounge:null, transfer:null },
       { id:'fubon-costco', bank:'台北富邦銀行', name:'Costco聯名卡', rewardType:'好多金（1元=1元）', benefitExpiry:'2027-12-31', verifiedAt:'2026-12-14', annualFee:1800, annualFeeNote:'鈦金卡正卡年費，首年免年費；具Costco有效會員資格、申請電子帳單、綁定LINE官方帳號或自動轉帳付款任一可減免次年年費（鈦金商務卡NT$3,000、世界卡NT$5,000）',
         officialUrl:'https://www.fubon.com/banking/Personal/credit_card/all_card/Costco/costco.htm', note:'2023年由國泰世華轉至富邦發行，Costco線上3%、店內2%好多金無上限。',
         rules:[
+          {plan:'OPEN錢包綁卡回饋',merchantOnly:true,rate:10,cap:50,categories:['超商'],merchants:['7-ELEVEN','7-11','統一超商'],payments:['OPEN錢包'],countries:['TW'],minAmount:200,conditions:'2026/10/1~12/31 OPEN錢包綁本行信用卡於7-ELEVEN/統一集團指定通路單筆滿200元享10% OPENPOINT，每人每月上限50點，限量額滿為止'},
           {plan:'Costco線上購物',merchantOnly:true,rate:3,cap:null,categories:['網購','超市量販'],merchants:['Costco','好市多'],countries:['TW'],conditions:'須為台灣Costco會員申辦；好多金可折抵Costco會費或店內消費'},
           {plan:'Costco自助加油站',merchantOnly:true,rate:3,cap:200,categories:['加油'],merchants:['Costco','好市多'],countries:['TW'],conditions:'原權益2%無上限，加碼1%每期帳單上限200元好多金；僅限設有自助加油站的Costco門市'},
           {plan:'Costco實體賣場',merchantOnly:true,rate:2,cap:null,categories:['超市量販'],merchants:['Costco','好市多'],countries:['TW'],conditions:'含會員年費；未使用好多金於每年3月31日歸零'},
@@ -270,13 +336,17 @@
       { id:'sinopac-sport', bank:'永豐銀行', name:'SPORT卡', rewardType:'豐點（1點=1元）', benefitExpiry:'2026-12-31', verifiedAt:'2026-12-14', annualFee:3000, annualFeeNote:'首年免年費；申請電子/行動帳單並取消實體帳單期間免年費，或前12個月消費滿NT$36,000或12次免次年年費（依卡等）',
         officialUrl:'https://bank.sinopac.com/sinopacBT/webevents/2008_SportCard2/index.html', note:'運動達標並綁指定行動支付最高5%，但加碼上限低且條件鏈長。',
         rules:[
-          {plan:'指定行動支付／運動藥妝娛樂通路',rate:5,cap:350,categories:['行動支付','藥妝','一般消費'],payments:['Apple Pay','Google Pay'],countries:['TW'],conditions:'須設電子帳單、當月運動達標（大咖APP消耗10,000大卡或Apple Watch圓滿畫圈10次），並以永豐/京城帳戶自動扣繳；5%僅約適用月刷5,000元內，加碼上限合計350豐點'},
+          {plan:'指定行動支付／運動藥妝娛樂通路',rate:5,cap:350,categories:['行動支付','藥妝','一般消費'],payments:['Apple Pay','Google Pay','Samsung Pay','Garmin Pay'],countries:['TW'],conditions:'須設電子帳單、當月運動達標（大咖APP消耗10,000大卡或Apple Watch圓滿畫圈10次），並以永豐/京城帳戶自動扣繳；5%僅約適用月刷5,000元內，加碼上限合計350豐點'},
           {plan:'運動達標一般消費',rate:2,cap:50,categories:['一般消費'],countries:['*'],conditions:'基本1%無上限，運動獎勵加碼1%月上限50豐點；須電子帳單、運動達標及自動扣繳'},
           {plan:'一般消費',rate:1,cap:null,categories:['*'],countries:['*'],conditions:'基本0.3%加電子帳單加碼0.7%，未設電子/行動帳單僅0.3%'}
         ], lounge:null, transfer:null },
       { id:'ubot-jiho', bank:'聯邦銀行', name:'吉鶴卡', rewardType:'現金回饋', benefitExpiry:'2026-12-31', verifiedAt:'2026-12-14', annualFee:1000, annualFeeNote:'首年免年費；次年起電子化帳單有效期間，或年消費NT$10,000或10次以上，任一免年費（附卡NT$1,000）',
         officialUrl:'https://CARD.UBOT.COM.TW/CardDetail/cardDetail202', note:'日幣消費2.5%無上限，日本行動支付與國內日系名店另有登錄加碼。',
         rules:[
+          {plan:'OPEN錢包綁卡回饋',merchantOnly:true,rate:10,cap:100,categories:['超商'],merchants:['7-ELEVEN','7-11','統一超商'],payments:['OPEN錢包'],countries:['TW'],minAmount:100,conditions:'2026/10/1~12/31 OPEN錢包綁本行信用卡於7-ELEVEN/統一集團指定通路單筆滿100元享10% OPENPOINT，每人每月上限100點，限量額滿為止'},
+          {plan:'HiPay萊爾富現折',merchantOnly:true,rate:5,cap:null,categories:['超商'],merchants:['萊爾富'],payments:['HiPay'],countries:['TW'],conditions:'2026年HiPay綁聯邦信用卡於萊爾富消費5%現折不限金額無上限（菸品、櫃台酒、E購卡、代收代售排除；不另給卡片原始回饋）'},
+          {plan:'iPASS MONEY萊爾富現折',merchantOnly:true,rate:10,cap:null,categories:['超商'],merchants:['萊爾富'],payments:['iPASS MONEY'],countries:['TW'],conditions:'2026/5/1~12/31 iPASS MONEY綁聯邦信用卡於萊爾富付款碼結帳不限金額10%現折無上限（菸品、代收代售、服務費、EC取貨付款排除）'},
+          {plan:'iPASS MONEY綁卡回饋',rate:10,cap:50,categories:['行動支付'],payments:['iPASS MONEY'],countries:['TW'],minAmount:200,conditions:'2026/7/1~12/31 iPASS MONEY綁聯邦信用卡單筆滿200元享10%一卡通綠點，每人每月上限50點、每月總上限25萬點，經常月初額滿，消費前請查APP公告'},
           {plan:'國內指定日系名店',merchantOnly:true,rate:5,cap:500,categories:['百貨','餐飲'],merchants:['日系名店','日系'],countries:['TW'],conditions:'指定日系名店加碼4%月上限500元，加國內一般消費1%無上限；部分百貨店中店不適用'},
           {plan:'日本實體行動支付',rate:4,cap:600,categories:['日本消費','行動支付'],payments:['Apple Pay','Google Pay'],countries:['JP'],minAmount:100,conditions:'日幣基本2.5%無上限，加登錄加碼1.5%月上限600元；單筆須滿等值NT$100，不含網購及交通類'},
           {plan:'日幣消費',rate:2.5,cap:null,categories:['日本消費'],countries:['JP'],conditions:'以日幣請款的一般消費2.5%現金回饋無上限'},
@@ -285,6 +355,10 @@
       { id:'ubot-line-bank', bank:'聯邦銀行', name:'LINE Bank聯名卡', rewardType:'現金回饋', benefitExpiry:'2027-07-31', verifiedAt:'2026-12-14', annualFee:1000, annualFeeNote:'首年免年費；次年起電子化帳單有效期間，或年消費NT$60,000以上，任一免年費（附卡NT$1,000）',
         officialUrl:'https://activity.ubot.com.tw/LINEBankCard/index.htm', note:'指定網購、影音、遊戲與購票通路合計4%，國外2.5%無上限。',
         rules:[
+          {plan:'OPEN錢包綁卡回饋',merchantOnly:true,rate:10,cap:100,categories:['超商'],merchants:['7-ELEVEN','7-11','統一超商'],payments:['OPEN錢包'],countries:['TW'],minAmount:100,conditions:'2026/10/1~12/31 OPEN錢包綁本行信用卡於7-ELEVEN/統一集團指定通路單筆滿100元享10% OPENPOINT，每人每月上限100點，限量額滿為止'},
+          {plan:'HiPay萊爾富現折',merchantOnly:true,rate:5,cap:null,categories:['超商'],merchants:['萊爾富'],payments:['HiPay'],countries:['TW'],conditions:'2026年HiPay綁聯邦信用卡於萊爾富消費5%現折不限金額無上限（菸品、櫃台酒、E購卡、代收代售排除；不另給卡片原始回饋）'},
+          {plan:'iPASS MONEY萊爾富現折',merchantOnly:true,rate:10,cap:null,categories:['超商'],merchants:['萊爾富'],payments:['iPASS MONEY'],countries:['TW'],conditions:'2026/5/1~12/31 iPASS MONEY綁聯邦信用卡於萊爾富付款碼結帳不限金額10%現折無上限（菸品、代收代售、服務費、EC取貨付款排除）'},
+          {plan:'iPASS MONEY綁卡回饋',rate:10,cap:50,categories:['行動支付'],payments:['iPASS MONEY'],countries:['TW'],minAmount:200,conditions:'2026/7/1~12/31 iPASS MONEY綁聯邦信用卡單筆滿200元享10%一卡通綠點，每人每月上限50點、每月總上限25萬點，經常月初額滿，消費前請查APP公告'},
           {plan:'指定網購／影音／遊戲／購票通路',rate:4,cap:300,categories:['網購','影音訂閱'],merchants:['momo','PChome','蝦皮','酷澎','淘寶','Netflix','Disney+','Spotify','Steam','PlayStation','Nintendo'],countries:['*'],conditions:'國內基本1%無上限，加碼3%歸戶每月上限300元；須為LINE Bank存款客戶申辦'},
           {plan:'國外消費',rate:2.5,cap:null,categories:['海外消費','日本消費'],countries:['OVERSEAS','JP'],conditions:'以外幣請款認定國外消費，現金回饋無上限；部分歐洲地區實體商店交易不列入回饋'},
           {plan:'國內及保險消費',rate:1,cap:null,categories:['*'],countries:['TW'],conditions:'現金回饋無上限'}
@@ -292,8 +366,11 @@
       { id:'mega-bt21', bank:'兆豐銀行', name:'宇宙明星BT21信用卡', rewardType:'現金回饋', benefitExpiry:'2026-12-31', verifiedAt:'2026-12-14', annualFee:3000, annualFeeNote:'首年免年費；次年起僅申請電子帳單、前年度刷卡2次或累積消費滿NT$3,000，任一免年費',
         officialUrl:'https://www.megabank.com.tw/personal/credit-card/card/directions', note:'電子帳單加自動扣繳後，指定行動支付國內3%、國外4%。',
         rules:[
-          {plan:'國外指定行動支付',rate:4,cap:200,categories:['海外消費','日本消費','行動支付'],payments:['LINE Pay','街口支付','Apple Pay','Google Pay'],countries:['OVERSEAS','JP'],conditions:'須申辦電子帳單並自動扣繳；國外基本2%無上限，指定行動支付加碼2%每期上限200元；不含歐洲經濟區及英國消費'},
-          {plan:'國內指定行動支付',rate:3,cap:200,categories:['行動支付','一般消費'],payments:['LINE Pay','街口支付','Apple Pay','Google Pay'],countries:['TW'],conditions:'須申辦電子帳單並自動扣繳；國內基本1%無上限，指定行動支付加碼2%每期上限200元'},
+          {plan:'台灣Pay掃碼加碼',difficulty:'需登錄',rate:4.5,cap:100,categories:['行動支付'],payments:['台灣Pay'],countries:['TW'],conditions:'指定支付國內3%＋台灣Pay掃碼登錄再加碼1.5%（上限100元/月）合計4.5%；需電子帳單＋自動扣繳，至2026/12/31'},
+          {plan:'OPEN錢包綁卡回饋',merchantOnly:true,rate:10,cap:50,categories:['超商'],merchants:['7-ELEVEN','7-11','統一超商'],payments:['OPEN錢包'],countries:['TW'],minAmount:200,conditions:'2026/10/1~12/31 OPEN錢包綁本行信用卡於7-ELEVEN/統一集團指定通路單筆滿200元享10% OPENPOINT，每人每月上限50點，限量額滿為止'},
+          {plan:'icash Pay綁卡7-ELEVEN回饋',merchantOnly:true,rate:10,cap:100,categories:['超商'],merchants:['7-ELEVEN','7-11','統一超商'],payments:['icash Pay'],countries:['TW'],minAmount:150,conditions:'2026/7/1~12/31 icash Pay綁本行信用卡於7-ELEVEN實體門市單筆滿150元享10% OPENPOINT，每戶每月上限100點，銀行總額度限量額滿為止'},
+          {plan:'國外指定行動支付',rate:4,cap:200,categories:['海外消費','日本消費','行動支付'],payments:['Apple Pay','Google Pay','台灣Pay','LINE Pay','街口支付','Samsung Pay'],countries:['OVERSEAS','JP'],conditions:'須申辦電子帳單並自動扣繳；國外基本2%無上限，指定行動支付加碼2%每期上限200元；不含歐洲經濟區及英國消費'},
+          {plan:'國內指定行動支付',rate:3,cap:200,categories:['行動支付','一般消費'],payments:['Apple Pay','Google Pay','台灣Pay','LINE Pay','街口支付','Samsung Pay'],countries:['TW'],conditions:'須申辦電子帳單並自動扣繳；國內基本1%無上限，指定行動支付加碼2%每期上限200元'},
           {plan:'國外一般消費',rate:2,cap:null,categories:['海外消費','日本消費'],countries:['OVERSEAS','JP'],conditions:'基本0.3%加電子帳單0.7%及國外加碼1%，無上限；不含歐洲經濟區及英國消費'},
           {plan:'國內一般消費',rate:1,cap:null,categories:['*'],countries:['TW'],conditions:'基本0.3%加電子帳單加碼0.7%，無上限；未申辦電子帳單僅0.3%'}
         ], lounge:null, transfer:null },
@@ -308,12 +385,13 @@
         officialUrl:'https://www.dbs.com.tw/personal-zh/cards/dbs_eco/index.html', note:'國內外一般消費1%無上限，日韓泰新美歐實體消費最高5%。',
         rules:[
           {plan:'eco指定品牌',merchantOnly:true,rate:10,cap:500,categories:['交通','一般消費'],merchants:['Tesla','Gogoro'],countries:['TW'],conditions:'指定永續品牌（Tesla充電資費、Gogoro電池資費等）；1%無上限＋加碼9%，加碼每期上限500點'},
-          {plan:'日韓泰新美歐實體消費',rate:5,cap:600,categories:['海外消費','日本消費'],payments:['實體刷卡','Apple Pay'],countries:['OVERSEAS','JP'],conditions:'日本/韓國/泰國/新加坡/美洲/歐洲實體門市面對面消費，須實體卡或Apple Pay且為非新台幣交易；1%無上限＋加碼4%，加碼每期上限600點'},
+          {plan:'日韓泰新美歐實體消費',rate:5,cap:600,categories:['海外消費','日本消費'],payments:['實體刷卡','Apple Pay','Samsung Pay'],countries:['OVERSEAS','JP'],conditions:'日本/韓國/泰國/新加坡/美洲/歐洲實體門市面對面消費，須實體卡或Apple Pay且為非新台幣交易；1%無上限＋加碼4%，加碼每期上限600點'},
           {plan:'國內外一般消費',rate:1,cap:null,categories:['*'],countries:['*'],conditions:'無上限、無門檻，含保費代扣繳；現金積點每300點折抵NT$300帳單，點數效期18個月'}
         ], lounge:null, transfer:null },
       { id:'hsbc-cashback-signature', bank:'滙豐銀行', name:'現金回饋御璽卡', rewardType:'現金積點（1點=1元）', benefitExpiry:'2027-03-31', verifiedAt:'2026-12-14', annualFee:0, annualFeeNote:'首年免年費；使用電子或行動帳單終身免年費（或前一年消費滿NT$80,000或12次免次年年費）',
         officialUrl:'https://www.hsbc.com.tw/en-tw/credit-cards/', note:'國內1.22%、海外2.22%皆無上限，權益已預告延至2027/03/31。',
         rules:[
+          {plan:'icash Pay綁卡7-ELEVEN回饋',merchantOnly:true,rate:10,cap:100,categories:['超商'],merchants:['7-ELEVEN','7-11','統一超商'],payments:['icash Pay'],countries:['TW'],minAmount:150,conditions:'2026/7/1~12/31 icash Pay綁本行信用卡於7-ELEVEN實體門市單筆滿150元享10% OPENPOINT，每戶每月上限100點，銀行總額度限量額滿為止'},
           {plan:'海外一般消費',rate:2.22,cap:null,categories:['海外消費','日本消費'],countries:['OVERSEAS','JP'],conditions:'無上限、免登錄，含海外網購；不含歐盟及英國實體通路消費'},
           {plan:'國內一般消費',rate:1.22,cap:null,categories:['*'],countries:['TW'],conditions:'無上限、免登錄、不限通路，含保費1.22%無上限；申辦須年收入NT$70萬以上財力證明'}
         ], lounge:null, transfer:null },
@@ -325,19 +403,21 @@
       { id:'kgi-more-buy', bank:'凱基銀行', name:'魔Buy卡', rewardType:'現金點（1點=1元）', benefitExpiry:'2026-12-31', verifiedAt:'2026-12-14', annualFee:500, annualFeeNote:'魔BUY鈦金卡年費，享免年費優惠；魔BUY悠遊鈦金卡NT$3,000，首年免年費，年消費12次或NT$60,000或申辦電子帳單免次年年費',
         officialUrl:'https://www.kgibank.com.tw/zh-tw/personal/credit-card/list', note:'每月登錄＋指定行動支付國內消費滿NT$3,000最高4%，海外2%。',
         rules:[
-          {plan:'指定行動支付國內消費',rate:4,cap:300,categories:['行動支付','一般消費'],payments:['LINE Pay','街口支付','全支付','Apple Pay','Google Pay','悠遊付'],countries:['TW'],minAmount:3000,conditions:'須每月登錄，且當月指定行動支付國內一般消費累積滿NT$3,000；0.7%基本＋3.3%加碼，加碼每月上限300點；超商綁行動支付消費及繳費無回饋'},
+          {plan:'指定行動支付國內消費',rate:4,cap:300,categories:['行動支付','一般消費'],payments:['Apple Pay','Google Pay','LINE Pay','街口支付','Pi拍錢包','悠遊付','OPEN錢包','橘子支付','icash Pay','歐付寶','全盈+PAY','全支付'],countries:['TW'],minAmount:3000,conditions:'須每月登錄，且當月指定行動支付國內一般消費累積滿NT$3,000；0.7%基本＋3.3%加碼，加碼每月上限300點；超商綁行動支付消費及繳費無回饋'},
           {plan:'海外消費',rate:2,cap:null,categories:['海外消費','日本消費'],countries:['OVERSEAS','JP'],conditions:'含海外網購，無行動支付加碼'},
           {plan:'國內一般消費',rate:0.7,cap:null,categories:['*'],countries:['TW'],conditions:'未登錄或未達行動支付門檻時之基本回饋'}
         ], lounge:null, transfer:null },
       { id:'yuanta-diamond', bank:'元大銀行', name:'鑽金卡', rewardType:'鑽金紅利（1點=1元）', benefitExpiry:'2026-12-31', verifiedAt:'2026-12-14', annualFee:1800, annualFeeNote:'鑽金智富卡菁英會員正卡年費（鈦金/翡翠/鑽石會員免年費）；申辦電子帳單或設定元大帳戶自動扣繳期間免年費',
         officialUrl:'https://www.yuantabank.com.tw/bank/creditCard/promotionActivity/list.do', note:'國內1.2%、海外2.2%回饋無上限，含歐盟地區，免登錄無門檻。',
         rules:[
+          {plan:'icash Pay綁卡7-ELEVEN回饋',merchantOnly:true,rate:10,cap:100,categories:['超商'],merchants:['7-ELEVEN','7-11','統一超商'],payments:['icash Pay'],countries:['TW'],minAmount:150,conditions:'2026/7/1~12/31 icash Pay綁本行信用卡於7-ELEVEN實體門市單筆滿150元享10% OPENPOINT，每戶每月上限100點，銀行總額度限量額滿為止'},
           {plan:'海外一般消費',rate:2.2,cap:null,categories:['海外消費','日本消費'],countries:['OVERSEAS','JP'],conditions:'無門檻、免登錄、回饋無上限，歐盟地區同樣適用；未扣除1.5%國外交易手續費'},
           {plan:'國內一般消費',rate:1.2,cap:null,categories:['*'],countries:['TW'],conditions:'無門檻、免登錄、回饋無上限；鑽金紅利1點折抵NT$1帳單'}
         ], lounge:null, transfer:null },
       { id:'tcb-lohas', bank:'合作金庫', name:'樂活卡（商務御璽卡）', rewardType:'現金回饋', benefitExpiry:'2026-12-31', verifiedAt:'2026-12-14', annualFee:1800, annualFeeNote:'首年免年費；次年起正卡前一年度累積消費達NT$80,000或8筆（附卡NT$40,000或4筆）免當年度年費',
         officialUrl:'https://portal.tcb-bank.com.tw:8443/Campaign/Lohas/index.html', note:'有機餐飲、醫材藥局、台鐵高鐵指定通路加碼5%，含電子帳單合計最高6%。',
         rules:[
+          {plan:'icash Pay綁卡7-ELEVEN回饋',merchantOnly:true,rate:10,cap:100,categories:['超商'],merchants:['7-ELEVEN','7-11','統一超商'],payments:['icash Pay'],countries:['TW'],minAmount:150,conditions:'2026/7/1~12/31 icash Pay綁本行信用卡於7-ELEVEN實體門市單筆滿150元享10% OPENPOINT，每戶每月上限100點，銀行總額度限量額滿為止'},
           {plan:'指定通路加碼',merchantOnly:true,rate:6,cap:100,categories:['餐飲','藥妝','交通'],merchants:['聖德科斯','棉花田','里仁','義美食品','杏一','維康','丁丁藥局','高鐵','台鐵'],countries:['TW'],conditions:'指定通路加碼5%每類每月上限NT$100、三類合計每月最高NT$300，另含國內基本0.5%＋電子帳單0.5%；須申請電子帳單才達6%'},
           {plan:'國外一般消費',rate:1.5,cap:null,categories:['海外消費','一般消費'],countries:['OVERSEAS','JP'],conditions:'國外一般消費現金回饋無上限，未扣除國外交易手續費'},
           {plan:'國內一般消費',rate:1,cap:null,categories:['*'],countries:['TW'],conditions:'國內基本0.5%＋電子帳單0.5%合計1%無上限；未申請電子帳單僅0.5%'}
@@ -345,7 +425,7 @@
       { id:'hncb-i-shopping', bank:'華南銀行', name:'i網購生活卡', rewardType:'現金回饋（網購）／紅利點數（一般消費）', benefitExpiry:'2026-12-31', verifiedAt:'2026-12-14', annualFee:1200, annualFeeNote:'首年免年費；次年起每年不限金額消費3筆，或申請電子帳單後每年消費1筆，即免次年年費',
         officialUrl:'https://www.hncb.com.tw/wps/portal/HNCB/msg/co-management/pb-latest-news/c2/055-1151204-02', note:'網路消費單筆滿NT$300享2%現金回饋，每期上限NT$200；一般消費僅紅利點數。',
         rules:[
-          {plan:'網路消費現金回饋',difficulty:'需達標',rate:2,cap:200,categories:['網購','行動支付'],countries:['TW'],minAmount:300,conditions:'須先申請電子帳單並綁定華南銀行LINE官方帳號個人化通知，單筆網路消費達NT$300以上享2%，每期帳單上限NT$200'},
+          {plan:'網路消費現金回饋',difficulty:'需達標',rate:2,cap:200,categories:['網購','行動支付'],excludePayments:['全支付','Apple Pay','Google Pay','Samsung Pay','Garmin Pay','台灣Pay'],countries:['TW'],minAmount:300,conditions:'須先申請電子帳單並綁定華南銀行LINE官方帳號個人化通知，單筆網路消費達NT$300以上享2%，每期帳單上限NT$200；掃碼支付（LINE Pay/街口/悠遊付/Pi/橘子/歐付寶等）認列網購，感應支付與全支付不適用'},
           {plan:'一般消費紅利2倍',rate:0.4,cap:150,categories:['*'],countries:['TW'],minAmount:1000,conditions:'非網購一般消費單筆達NT$1,000以上享紅利2倍（約當0.4%，每月上限約3,000點）；未達NT$1,000僅紅利1倍約0.2%；紅利價值依兌換方式而異'}
         ], lounge:null, transfer:null },
       { id:'hncb-super-diamond', bank:'華南銀行', name:'超鑽現金回饋卡', rewardType:'現金回饋', benefitExpiry:'2026-12-31', verifiedAt:'2026-12-14', annualFee:1200, annualFeeNote:'御璽/晶緻卡年費，首年免年費；每年消費3筆或電子帳單後消費1筆免次年年費（無限/極緻卡NT$12,000，依消費折抵）',
@@ -357,9 +437,9 @@
       { id:'chb-my-love', bank:'彰化銀行', name:'My樂現金回饋卡', rewardType:'現金回饋', benefitExpiry:'2026-12-31', verifiedAt:'2026-12-14', annualFee:2000, annualFeeNote:'首年免年費；次年起每卡年消費NT$60,000、年刷12次或申辦電子帳單，任一免次年年費（附卡NT$1,000，正附卡分開計算）',
         officialUrl:'https://mylove.bankchb.com/index.html', note:'完成三項任務後國外3.5%無上限、國內指定通路最高3%，但任務與支付限制多。',
         rules:[
-          {plan:'國外消費任務加碼',rate:3.5,cap:null,categories:['海外消費','一般消費'],payments:['Google Pay'],countries:['OVERSEAS','JP'],conditions:'國外基本1%＋加碼2.5%無上限；加碼須同時完成：彰銀數位存款月平均餘額達NT$20,000、台灣Pay或Google Pay交易、電子帳單或彰銀帳戶自動扣繳；未完成任務僅1%'},
-          {plan:'行動支付登錄加碼',rate:3.5,cap:200,categories:['行動支付','一般消費'],payments:['LINE Pay','街口支付','Google Pay','悠遊付'],countries:['TW'],conditions:'須每月1日成功登錄，當月以指定錢包消費享額外3%加碼，每歸戶每月加碼上限NT$200，合計約3.5%'},
-          {plan:'國內指定通路任務加碼',rate:3,cap:500,categories:['超市量販','餐飲','百貨'],payments:['Google Pay'],countries:['TW'],conditions:'超市、量販、餐廳、指定25家百貨最高3%（基本0.5%＋加碼2.5%），國內加碼每月上限NT$500；加碼條件同國外三項任務'},
+          {plan:'國外消費任務加碼',rate:3.5,cap:null,categories:['海外消費','一般消費'],payments:['台灣Pay','Google Pay'],countries:['OVERSEAS','JP'],conditions:'國外基本1%＋加碼2.5%無上限；加碼須同時完成：彰銀數位存款月平均餘額達NT$20,000、台灣Pay或Google Pay交易、電子帳單或彰銀帳戶自動扣繳；未完成任務僅1%'},
+          {plan:'行動支付登錄加碼',rate:3.5,cap:200,categories:['行動支付','一般消費'],payments:['台灣Pay','Google Pay','LINE Pay','街口支付','Pi拍錢包','悠遊付'],countries:['TW'],conditions:'須每月1日成功登錄，當月以指定錢包消費享額外3%加碼，每歸戶每月加碼上限NT$200，合計約3.5%'},
+          {plan:'國內指定通路任務加碼',rate:3,cap:500,categories:['超市量販','餐飲','百貨'],payments:['台灣Pay','Google Pay'],countries:['TW'],conditions:'超市、量販、餐廳、指定25家百貨最高3%（基本0.5%＋加碼2.5%），國內加碼每月上限NT$500；加碼條件同國外三項任務'},
           {plan:'國內一般消費',rate:0.5,cap:null,categories:['*'],countries:['TW'],conditions:'未完成任務、非指定通路之國內一般消費基本回饋0.5%無上限'}
         ], lounge:null, transfer:null },
       { id:'scsb-minions', bank:'上海商銀', name:'小小兵回饋卡', rewardType:'現金回饋', benefitExpiry:'2026-12-31', verifiedAt:'2026-12-14', annualFee:1200, annualFeeNote:'線上申辦免年費三年；一般首年免年費，之後每卡年消費12次、自扣信用卡款或正附卡合計消費抵扣，免次年年費（附卡NT$600）',

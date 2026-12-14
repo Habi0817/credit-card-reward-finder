@@ -281,3 +281,54 @@ test('merchantOnly：商家限定規則僅類別相同不適用，命中關鍵�
   const overseas = E.rankCards(DATA, [], { keyword: '', category: '海外消費', amount: 1000, country: 'OTHER', date: '2026-12-14' });
   assert.ok(!overseas.recommended.some((x) => x.card.id === 'scsb-minions' && x.rate === 10));
 });
+
+test('付款方式盤點：分組完整且含 icash Pay 等常用支付', () => {
+  for (const p of ['icash Pay','iPASS MONEY','台灣Pay','Pi拍錢包','全盈+PAY','橘子支付','歐付寶','Samsung Pay','Garmin Pay','PX Pay','FamiPay','OPEN錢包','HiPay','中油Pay','Alipay支付寶','WeChat Pay微信支付']) {
+    assert.ok(DATA.payments.includes(p), p);
+  }
+  const grouped = DATA.paymentGroups.flatMap((g) => g.payments);
+  assert.deepEqual([...grouped].sort(), [...DATA.payments].sort());
+  assert.equal(new Set(DATA.payments).size, DATA.payments.length);
+});
+
+test('關鍵字辨識付款方式：icash Pay 全家、PX Pay Plus 與 PX Pay 區分', () => {
+  assert.equal(E.guessPayment('icash Pay 全家', DATA), 'icash Pay');
+  assert.equal(E.guessCategory('icash Pay 全家', DATA), '超商');
+  assert.equal(E.guessPayment('PX Pay Plus 全聯', DATA), '全支付');
+  assert.equal(E.guessPayment('PX Pay 全聯', DATA), 'PX Pay');
+  assert.equal(E.guessPayment('中油Pay加油', DATA), '中油Pay');
+  const res = E.rankCards(DATA, [], { keyword: 'icash Pay 7-ELEVEN', amount: 200, country: 'TW', date: '2026-12-14' });
+  assert.equal(res.query.payment, 'icash Pay');
+  assert.equal(res.query.category, '超商');
+});
+
+test('icash Pay / OPEN錢包 / iPASS MONEY 綁卡規則命中', () => {
+  const icash = E.rankCards(DATA, ['hsbc-liveplus'], { keyword: '7-ELEVEN', category: '超商', payment: 'icash Pay', amount: 200, country: 'TW', date: '2026-12-14' });
+  assert.equal(icash.owned[0].rate, 10);
+  assert.equal(icash.owned[0].reward, 20);
+  const open = E.rankCards(DATA, ['ubot-laidian'], { keyword: '7-11', category: '超商', payment: 'OPEN錢包', amount: 200, country: 'TW', date: '2026-12-14' });
+  assert.equal(open.owned[0].rate, 10);
+  const ipass = E.rankCards(DATA, ['ubot-jiho'], { keyword: '', category: '餐飲', payment: 'iPASS MONEY', amount: 500, country: 'TW', date: '2026-12-14' });
+  assert.equal(ipass.owned[0].rate, 10);
+  assert.equal(ipass.owned[0].reward, 50); // 每月上限 50 點封頂
+});
+
+test('通用行動支付標記與指定支付名單', () => {
+  assert.equal(E.isMobilePayment('icash Pay'), true);
+  assert.equal(E.isMobilePayment('實體刷卡'), false);
+  assert.equal(E.paymentMatches({ payments: ['行動支付'] }, '橘子支付'), true);
+  assert.equal(E.paymentMatches({ payments: ['行動支付'] }, '實體刷卡'), false);
+  // 凱基魔Buy 名單含橘子支付/歐付寶/icash Pay，不含 Samsung Pay
+  const gama = E.rankCards(DATA, ['kgi-more-buy'], { keyword: '', category: '餐飲', payment: '橘子支付', amount: 5000, country: 'TW', date: '2026-12-14' });
+  assert.equal(gama.owned[0].rate, 4);
+  const samsung = E.rankCards(DATA, ['kgi-more-buy'], { keyword: '', category: '餐飲', payment: 'Samsung Pay', amount: 5000, country: 'TW', date: '2026-12-14' });
+  assert.equal(samsung.owned[0].rate, 0.7);
+  // SPORT 指定支付含 Garmin Pay
+  const garmin = E.rankCards(DATA, ['sinopac-sport'], { keyword: '', category: '餐飲', payment: 'Garmin Pay', amount: 1000, country: 'TW', date: '2026-12-14' });
+  assert.equal(garmin.owned[0].rate, 5);
+  // 華南 i 網購：全支付排除、歐付寶認列
+  const px = E.rankCards(DATA, ['hncb-i-shopping'], { keyword: '', category: '行動支付', payment: '全支付', amount: 1000, country: 'TW', date: '2026-12-14' });
+  assert.ok(px.owned[0].rate < 2);
+  const opay = E.rankCards(DATA, ['hncb-i-shopping'], { keyword: '', category: '餐飲', payment: '歐付寶', amount: 1000, country: 'TW', date: '2026-12-14' });
+  assert.equal(opay.owned[0].rate, 2);
+});

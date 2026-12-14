@@ -188,6 +188,12 @@
       return `<option value="${esc(v)}" ${v === selected ? 'selected' : ''}>${esc(t)}</option>`;
     }).join('');
   }
+  function paymentOptions(selected) {
+    const groups = DATA.paymentGroups;
+    if (!groups || !groups.length) return options(DATA.payments, selected);
+    return groups.map((g) =>
+      `<optgroup label="${esc(g.label)}">${options(g.payments, selected)}</optgroup>`).join('');
+  }
   function emptyState(icon, title, text, ctaHref, ctaText) {
     return `<div class="empty"><div class="e-ic">${ic(icon)}</div>
       <strong>${esc(title)}</strong><p>${esc(text)}</p>
@@ -205,7 +211,7 @@
         <div><label for="${idPrefix}Category">消費類別</label>
           <select id="${idPrefix}Category" name="category">${options(DATA.categories, q.category)}</select></div>
         <div><label for="${idPrefix}Payment">付款方式</label>
-          <select id="${idPrefix}Payment" name="payment">${options(DATA.payments, q.payment)}</select></div>
+          <select id="${idPrefix}Payment" name="payment">${paymentOptions(q.payment)}</select></div>
         <div><label for="${idPrefix}Amount">消費金額（新台幣）</label>
           <input id="${idPrefix}Amount" name="amount" type="number" min="1" step="1" inputmode="numeric" value="${esc(q.amount)}" required></div>
         <div><label for="${idPrefix}Date">消費日期</label>
@@ -407,7 +413,7 @@
           <div>
             <label for="quickKeyword">店家／平台／餐廳／商品</label>
             <div class="field">${ic('search', 'f-ic')}
-              <input id="quickKeyword" name="keyword" type="search" placeholder="例如：享鴨、蝦皮、全聯、Netflix" value="${esc(q.keyword)}" autocomplete="off"></div>
+              <input id="quickKeyword" name="keyword" type="search" placeholder="例如：享鴨、蝦皮、全聯、icash Pay 全家" value="${esc(q.keyword)}" autocomplete="off"></div>
           </div>
           <div>
             <label for="quickAmount">大約多少錢（新台幣）</label>
@@ -416,7 +422,7 @@
         </div>
         <div class="chips-label">熱門情境，點了直接查</div>
         <div class="chips" aria-label="熱門查詢">
-          ${['享鴨','蝦皮','全聯','Netflix','Uber Eats','新光三越','日本藥妝','加油'].map((k) => `<button type="button" class="chip" data-kw="${esc(k)}">${esc(k)}</button>`).join('')}
+          ${['享鴨','蝦皮','全聯','Netflix','Uber Eats','icash Pay','LINE Pay','日本藥妝'].map((k) => `<button type="button" class="chip" data-kw="${esc(k)}">${esc(k)}</button>`).join('')}
         </div>
         <button class="btn wide" type="submit">${ic('spark')}立刻查詢</button>
         <p class="meta" style="margin-top:14px">還沒登錄卡片？也可以先查，結果下方會推薦適合申辦的卡。</p>
@@ -451,6 +457,8 @@
       const fd = new FormData(e.target);
       const kw = String(fd.get('keyword') || '').trim();
       const nq = Object.assign(getQuery(), { keyword: kw, amount: Math.max(1, Number(fd.get('amount') || 1000)), date: today() });
+      const guessedPay = E.guessPayment ? E.guessPayment(kw, DATA) : null;
+      if (guessedPay) nq.payment = guessedPay;
       if (kw.includes('日本')) { nq.country = 'JP'; nq.currency = 'JPY'; nq.category = '日本消費'; }
       saveQuery(nq); location.hash = '#results';
     });
@@ -988,7 +996,7 @@
       </section>
       <div class="paypay-card">
         <span class="paypay-badge">PayPay</span>
-        <p><strong>PayPay 提醒：</strong>PayPay App 本身通常不能綁台灣發行的信用卡；在日本 PayPay 店家，多是透過台灣電子支付（如台新Pay+、玉山Wallet、全支付）掃碼付款，回饋與手續費依各支付公告。能刷卡的店，優先比較實體刷卡回饋。結帳選日圓（JPY）通常比選台幣划算，避免動態貨幣轉換（DCC）。</p>
+        <p><strong>PayPay 提醒：</strong>PayPay App 本身通常不能綁台灣發行的信用卡；在日本 PayPay 店家，多是透過台灣電子支付（如台新Pay+、玉山Wallet、全支付）掃碼付款，回饋與手續費依各支付公告。支付寶／微信支付綁台灣卡單筆超過人民幣200元另收3%平台費，且多不適用海外實體加碼。能刷卡的店，優先比較實體刷卡回饋。結帳選日圓（JPY）通常比選台幣划算，避免動態貨幣轉換（DCC）。</p>
       </div>
       <section class="panel">
         <h2><span class="h-ic">${ic('spark')}</span>日本熱門情境</h2>

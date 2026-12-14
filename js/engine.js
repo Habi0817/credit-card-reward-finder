@@ -3,14 +3,46 @@
   function norm(s) { return String(s || '').trim().toLowerCase(); }
   function todayISO() { return new Date().toISOString().slice(0, 10); }
 
+  // 行動支付清單（實體刷卡以外皆屬之）：rule.payments 含 '行動支付' 表示任一行動支付皆適用。
+  const MOBILE_PAYMENTS = ['LINE Pay','街口支付','全支付','icash Pay','iPASS MONEY','悠遊付','台灣Pay','Pi拍錢包','全盈+PAY','橘子支付','歐付寶','Apple Pay','Google Pay','Samsung Pay','Garmin Pay','台新Pay','玉山Wallet','王品瘋Pay','PX Pay','FamiPay','OPEN錢包','HiPay','中油Pay','PayPay','Alipay支付寶','WeChat Pay微信支付'];
+  function isMobilePayment(payment) { return MOBILE_PAYMENTS.includes(payment); }
+  // 規則付款方式是否符合查詢：無限制→符合；含 '行動支付'→查詢為任一行動支付即符合；其餘須完全相同。
+  function paymentMatches(rule, payment) {
+    const pays = rule.payments;
+    if (!pays || !pays.length) return true;
+    if (!payment) return false;
+    if (pays.includes(payment)) return true;
+    if (pays.includes('行動支付') && isMobilePayment(payment)) return true;
+    return false;
+  }
+
+  // 由關鍵字辨識付款方式（data.paymentKeywords: [{payment, keys}]，取最長命中關鍵字）
+  function guessPayment(keyword, data) {
+    const k = norm(keyword);
+    if (!k) return null;
+    let best = null, bestLen = 0;
+    for (const item of (data && data.paymentKeywords) || []) {
+      for (const key of item.keys || []) {
+        const nk = norm(key);
+        if (nk && k.includes(nk) && nk.length > bestLen) { best = item.payment; bestLen = nk.length; }
+      }
+    }
+    return best;
+  }
+
   // 由關鍵字推測類別
   function guessCategory(keyword, data) {
     const k = norm(keyword);
     if (!k) return null;
+    let fallback = null;
     for (const item of data.keywordMap || []) {
-      if (item.keys.some((key) => k.includes(norm(key)) || norm(key).includes(k))) return item.category;
+      if (item.keys.some((key) => k.includes(norm(key)) || norm(key).includes(k))) {
+        // 同時命中店家類別與支付工具時，以店家類別為準（支付方式另由 guessPayment 辨識）
+        if (item.category !== '行動支付') return item.category;
+        if (!fallback) fallback = item.category;
+      }
     }
-    return null;
+    return fallback;
   }
 
   // 取得難度：無腦刷0 / 需切換1 / 需登錄2 / 需達標3 / 限新戶4
@@ -46,15 +78,20 @@
     const merchants = rule.merchants || [];
     const kw = norm(q.keyword);
     const merchantHit = kw && merchants.some((m) => kw.includes(norm(m)) || norm(m).includes(kw));
-    const catOk = cats.includes('*') || (q.category && cats.includes(q.category)) || merchantHit;
+    // 付款方式型規則（類別含「行動支付」且限定支付工具）：使用者選了該支付工具即適用，
+    // 不受消費類別限制（例如選 icash Pay 查餐飲，綁定加碼規則仍應命中）。
+    const paymentRuleHit = cats.includes('行動支付') && isMobilePayment(q.payment) &&
+      paymentMatches(rule, q.payment) &&
+      !(rule.excludePayments && rule.excludePayments.includes(q.payment));
+    const catOk = cats.includes('*') || (q.category && cats.includes(q.category)) || merchantHit || paymentRuleHit;
     if (!catOk) return false;
     // 商家限定規則（如威秀6折、foodpanda平台）必須命中商家關鍵字，僅類別相同不適用
     if (rule.merchantOnly && !merchantHit) return false;
     // 若規則限定商家且關鍵字明確不符、類別也只是一般消費，則不適用
     if (merchants.length && kw && !merchantHit && q.category === '一般消費') return false;
-    // 付款方式
-    if (rule.payments && rule.payments.length && q.payment && !rule.payments.includes(q.payment)) return false;
-    if (rule.payments && rule.payments.length && !q.payment) return false;
+    // 付款方式（'行動支付' 為任一行動支付之通用標記）
+    if (!paymentMatches(rule, q.payment)) return false;
+    if (rule.excludePayments && q.payment && rule.excludePayments.includes(q.payment)) return false;
     // 金額門檻
     if (rule.minAmount && (q.amount || 0) < rule.minAmount) return false;
     // 日期條件
@@ -151,6 +188,10 @@
   // 主查詢：回傳 { owned: [...], recommended: [...] }（推薦最多 7 筆）
   function rankCards(data, ownedIds, query, sortKey, sortDir) {
     const q = Object.assign({ keyword: '', category: '一般消費', payment: '', amount: 1000, country: 'TW', date: '' }, query || {});
+    if (!q.payment) {
+      const guessedPay = guessPayment(q.keyword, data);
+      if (guessedPay) q.payment = guessedPay;
+    }
     if (!q.category || q.category === '一般消費') {
       const guessed = guessCategory(q.keyword, data);
       if (guessed) q.category = guessed;
@@ -331,7 +372,7 @@
     return { ids, invalid };
   }
 
-  const api = { guessCategory, ruleMatches, estimate, bestForCard, sortResults, rankCards, daysUntil, expiringCards, searchLounge, searchTransfer, difficultyOf, portfolioAnalysis, encodeOwned, decodeOwned };
+  const api = { guessCategory, guessPayment, isMobilePayment, paymentMatches, MOBILE_PAYMENTS, ruleMatches, estimate, bestForCard, sortResults, rankCards, daysUntil, expiringCards, searchLounge, searchTransfer, difficultyOf, portfolioAnalysis, encodeOwned, decodeOwned };
   root.RewardEngine = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
