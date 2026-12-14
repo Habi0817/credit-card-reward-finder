@@ -114,7 +114,15 @@
     '遠東商銀': ['#123a7a', '#2f7fd0'],
     '第一銀行': ['#00573f', '#149a6b'],
     '兆豐銀行': ['#0b3b8f', '#3b82c4'],
-    '台北富邦銀行': ['#003a70', '#0090b5']
+    '台北富邦銀行': ['#003a70', '#0090b5'],
+    '渣打銀行': ['#00573f', '#0072bc'],
+    '凱基銀行': ['#0b3b8f', '#00a0af'],
+    '元大銀行': ['#003da5', '#0090d4'],
+    '合作金庫': ['#00693c', '#8dc63f'],
+    '華南銀行': ['#8c1d40', '#d6336c'],
+    '彰化銀行': ['#7a1f2b', '#c0392b'],
+    '上海商銀': ['#5b2a86', '#9b59b6'],
+    '樂天信用卡': ['#bf0000', '#ff4d6d']
   };
   const bankStyle = (bank) => {
     const g = BANK_GRADIENT[bank] || ['#1e293b', '#4f46e5'];
@@ -281,11 +289,12 @@
         <span class="rank-badge ${idx < 3 ? 'rank-' + (idx + 1) : ''}" aria-label="第 ${idx + 1} 名">${idx + 1}</span>
         <div class="result-title">
           <div class="card-title">${esc(c.bank)} ${esc(c.name)}</div>
-          <div class="bank-line"><span>${esc(c.rewardType)}</span>
+          <div class="bank-line">${esc(c.rewardType)}</div>
+          <div class="badge-row">
             <span class="tag diff ${DIFF_CLASS[diff] || ''}">${esc(diff)}</span>
             ${expired ? '<span class="tag bad">權益已到期／待確認</span>' : ''}
-            ${c.lounge ? '<span class="tag good">貴賓室</span>' : ''}${c.transfer ? '<span class="tag good">機場接送</span>' : ''}</div>
-          ${verified ? `<div class="verified-line">查證日期 ${esc(verified)}</div>` : ''}
+            ${c.lounge ? '<span class="tag good">貴賓室</span>' : ''}${c.transfer ? '<span class="tag good">機場接送</span>' : ''}
+          </div>
         </div>
         <div class="reward-box">
           <div class="reward-label">${overseas ? '淨回饋（扣手續費）' : '預估回饋'}</div>
@@ -304,9 +313,9 @@
         ${feeText ? `<div class="cond-row"><dt>年費</dt><dd>${esc(feeText)}</dd></div>` : ''}
         ${c.note ? `<div class="cond-row"><dt>提醒</dt><dd>${esc(c.note)}</dd></div>` : ''}
       </dl>
-      <div class="card-actions">
+      <div class="card-foot">
         <a class="btn secondary small" href="${esc(c.officialUrl)}" target="_blank" rel="noopener">銀行官方說明${ic('ext')}</a>
-        ${feedbackLink(c, opts.page)}
+        <span class="foot-meta">${verified ? `<span class="verified-line">查證 ${esc(verified)}</span>` : ''}${feedbackLink(c, opts.page)}</span>
       </div>
     </article>`;
   }
@@ -337,12 +346,12 @@
         <span class="s-item">${ic('globe')}${esc(countryName)}（${esc(res.query.currency)}）</span>
         <span class="s-item">${ic('clock')}${esc(res.query.date)}</span>
       </div>
-      ${sortBar(containerId)}
-      <div class="share-row">
-        <button type="button" class="btn secondary small" id="${containerId}Share">${ic('share')}分享這次查詢</button>
-        <span class="meta">複製連結，朋友打開就能看到相同條件的結果。</span>
+      <div class="results-toolbar">
+        ${sortBar(containerId)}
+        <button type="button" class="btn secondary small share-btn" id="${containerId}Share" aria-label="分享這次查詢，複製連結">${ic('share')}分享</button>
       </div>
-      <h3>${ic('card')}您已登錄的卡片（由最划算排起）</h3>`;
+      <div class="section-head"><h3>${ic('card')}您已登錄的卡片</h3>
+        <span class="section-count">${owned.length ? `共 ${res.owned.length} 張符合` : '尚未登錄'}</span></div>`;
     if (!owned.length) {
       html += emptyState('card', '您目前尚未登錄卡片',
         '先登錄您有的卡，之後查詢就會直接幫您挑最划算的一張。登錄不記名、不需要卡號。',
@@ -354,8 +363,9 @@
       html += `<div class="result-list">${res.owned.map((r, i) => resultCard(r, i, i === 0 && sortState.key === 'reward' && sortState.dir === 'desc' && !isExpired(r, res.query), res.query, { page: location.hash })).join('')}</div>`;
     }
     html += `<div class="recommend-head">
-        <h3>${ic('spark')}推薦您申辦</h3>
-        <p>您尚未登錄、但在此情境回饋很好的卡，最多顯示 7 張。申辦前請評估年費與使用習慣。</p>
+        <div><h3>${ic('spark')}推薦您申辦</h3>
+        <p>您尚未登錄、但在此情境回饋很好的卡。申辦前請評估年費與使用習慣。</p></div>
+        <span class="recommend-count">${res.recommended.length} 張</span>
       </div>`;
     html += res.recommended.length
       ? `<div class="result-list recommend-list">${res.recommended.map((r, i) => resultCard(r, i, false, res.query, { recommended: true, page: location.hash })).join('')}</div>`
@@ -572,21 +582,24 @@
         const feeText = annualFeeText(c);
         return `<article class="catalog-card ${has ? 'owned' : ''} ${expired ? 'expired' : ''}">
           ${ccTile(c)}
-          <div class="catalog-meta">
-            <span class="tag good">最高約 ${best}%</span>
-            <span class="tag">到期 ${esc(c.benefitExpiry)}</span>
-            ${expired ? '<span class="tag bad">權益已到期／待確認</span>' : ''}
-            ${feeText ? `<span class="tag">${esc(feeText)}</span>` : ''}
-            ${c.lounge ? '<span class="tag">貴賓室</span>' : ''}${c.transfer ? '<span class="tag">機場接送</span>' : ''}
+          <div class="catalog-facts">
+            <div class="fact"><span>最高回饋</span><b class="fact-rate">約 ${best}%</b></div>
+            <div class="fact"><span>權益到期</span><b>${esc(c.benefitExpiry)}</b></div>
+            ${feeText ? `<div class="fact fact-wide"><span>年費</span><b>${esc(feeText)}</b></div>` : ''}
           </div>
-          ${cardVerifiedAt(c) ? `<div class="verified-line">查證日期 ${esc(cardVerifiedAt(c))}</div>` : ''}
+          ${(expired || c.lounge || c.transfer) ? `<div class="badge-row">
+            ${expired ? '<span class="tag bad">權益已到期／待確認</span>' : ''}
+            ${c.lounge ? '<span class="tag good">貴賓室</span>' : ''}${c.transfer ? '<span class="tag good">機場接送</span>' : ''}
+          </div>` : ''}
           <div class="catalog-actions">
             ${has
               ? `<button class="btn small added" disabled aria-disabled="true">${ic('check')}已登錄</button>`
               : `<button class="btn small" data-add="${esc(c.id)}" aria-label="加入 ${esc(c.bank)} ${esc(c.name)}">${ic('plus')}加入我的卡</button>`}
             <a class="official-link" href="${esc(c.officialUrl)}" target="_blank" rel="noopener">官方說明${ic('ext')}</a>
           </div>
-          <div class="catalog-foot">${feedbackLink(c, '#cards')}</div>
+          <div class="catalog-foot">
+            ${cardVerifiedAt(c) ? `<span class="verified-line">查證 ${esc(cardVerifiedAt(c))}</span>` : '<span></span>'}
+            ${feedbackLink(c, '#cards')}</div>
         </article>`;
       }).join('') : emptyState('search', '找不到符合的卡片', '換個關鍵字或銀行再試試。', null, null);
       document.querySelectorAll('[data-add]').forEach((b) => b.addEventListener('click', () => {
@@ -721,8 +734,9 @@
               ${cov.gap ? '<span class="tag warn">缺口</span>' : '<span class="tag good">已涵蓋</span>'}</div>
             ${best && c ? `
               <div class="coverage-card-name">${esc(c.bank)} ${esc(c.name)}</div>
-              <div class="coverage-rate">回饋率 ${best.rate}%${net != null ? `・約 ${money(net)}` : ''}</div>
-              <div class="bank-line">
+              <div class="coverage-rate"><b>${best.rate}%</b><span>回饋率${net != null ? `・約 ${money(net)}` : ''}</span></div>
+              <div class="coverage-bar" aria-hidden="true"><i style="width:${Math.max(4, Math.min(100, Math.round(best.rate / 6 * 100)))}%"></i></div>
+              <div class="badge-row">
                 ${best.payment && best.payment !== '實體刷卡' ? `<span class="tag">需用 ${esc(best.payment)}</span>` : ''}
                 ${diff ? `<span class="tag diff ${DIFF_CLASS[diff] || ''}">${esc(diff)}</span>` : ''}
                 ${isExpired(best) ? '<span class="tag bad">權益已到期／待確認</span>' : ''}
@@ -744,10 +758,11 @@
               <span class="owned-dot" style="${bankStyle(c.bank)}" aria-hidden="true"></span>
               <div class="result-title">
                 <div class="card-title">${esc(c.bank)} ${esc(c.name)}</div>
-                <div class="bank-line"><span>${esc(c.rewardType)}</span>
+                <div class="bank-line">${esc(c.rewardType)}</div>
+                ${(feeText || isExpired(c)) ? `<div class="badge-row">
                   ${feeText ? `<span class="tag">${esc(feeText)}</span>` : ''}
-                  ${isExpired(c) ? '<span class="tag bad">權益已到期／待確認</span>' : ''}</div>
-                ${cardVerifiedAt(c) ? `<div class="verified-line">查證日期 ${esc(cardVerifiedAt(c))}</div>` : ''}
+                  ${isExpired(c) ? '<span class="tag bad">權益已到期／待確認</span>' : ''}</div>` : ''}
+                ${cardVerifiedAt(c) ? `<div class="verified-line">查證 ${esc(cardVerifiedAt(c))}</div>` : ''}
               </div>
             </div>
             <dl class="cond">
@@ -755,10 +770,12 @@
                 `${esc(im.category)} ${im.fromRate ? im.fromRate + '%' : '無'} → ${im.toRate}%`).join('；') || '整體回饋提升'}</dd></div>
               <div class="cond-row"><dt>權益到期</dt><dd>${esc(c.benefitExpiry)}${expiryTag(c)}</dd></div>
             </dl>
-            <div class="card-actions">
-              <button type="button" class="btn small" data-portfolio-add="${esc(c.id)}">${ic('plus')}加入我的卡</button>
-              <a class="btn secondary small" href="${esc(c.officialUrl)}" target="_blank" rel="noopener">銀行官方說明${ic('ext')}</a>
-              ${feedbackLink(c, '#/portfolio')}
+            <div class="card-foot">
+              <span class="foot-actions">
+                <button type="button" class="btn small" data-portfolio-add="${esc(c.id)}">${ic('plus')}加入我的卡</button>
+                <a class="btn secondary small" href="${esc(c.officialUrl)}" target="_blank" rel="noopener">銀行官方說明${ic('ext')}</a>
+              </span>
+              <span class="foot-meta">${feedbackLink(c, '#/portfolio')}</span>
             </div>
           </article>`;
         }).join('')}</div>`
@@ -829,8 +846,9 @@
         <div class="bank-line"><span>權益到期 ${esc(c.benefitExpiry)}</span>${expiryTag(c)}</div></div>
       </div>
       <dl class="cond">${rows.map(([k, v]) => `<div class="cond-row"><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
-      <div class="card-actions">
+      <div class="card-foot">
         <a class="btn secondary small" href="${esc(c.officialUrl)}" target="_blank" rel="noopener">銀行官方說明${ic('ext')}</a>
+        <span class="foot-meta">${cardVerifiedAt(c) ? `<span class="verified-line">查證 ${esc(cardVerifiedAt(c))}</span>` : ''}${feedbackLink(c, '#airport')}</span>
       </div>
     </article>`;
   }
@@ -1020,11 +1038,10 @@
         <div class="expiry-days"><b>${dayNum}</b><span>${dayLabel}（天）</span></div>
       </div>
       <div class="progress" aria-hidden="true"><i style="width:${pct}%"></i></div>
-      ${c.note ? `<p class="meta" style="margin:8px 0 0">${esc(c.note)}</p>` : ''}
-      ${cardVerifiedAt(c) ? `<div class="verified-line">查證日期 ${esc(cardVerifiedAt(c))}</div>` : ''}
-      <div class="card-actions">
+      ${c.note ? `<p class="meta expiry-note">${esc(c.note)}</p>` : ''}
+      <div class="card-foot">
         <a class="btn secondary small" href="${esc(c.officialUrl)}" target="_blank" rel="noopener">查看銀行最新權益${ic('ext')}</a>
-        ${feedbackLink(c, '#expiry')}
+        <span class="foot-meta">${cardVerifiedAt(c) ? `<span class="verified-line">查證 ${esc(cardVerifiedAt(c))}</span>` : ''}${feedbackLink(c, '#expiry')}</span>
       </div>
     </article>`;
   }
@@ -1124,17 +1141,19 @@
     deferredInstall = e;
     if (localStorage.getItem(LS_INSTALL)) return;
     showInstallBanner(
-      `<span>${ic('download')}<span>把「刷卡回饋」加到主畫面，下次結帳前一點就開，也能離線查詢。</span></span>
-       <button type="button" class="btn small" data-install>加入主畫面</button>
-       <button type="button" class="btn secondary small" data-dismiss>不用了</button>`,
+      `<span class="install-text">${ic('download')}<span><b>加入主畫面</b>結帳前一點就開，也能離線查詢。</span></span>
+       <span class="install-actions">
+         <button type="button" class="btn small" data-install>加入主畫面</button>
+         <button type="button" class="btn secondary small" data-dismiss>不用了</button>
+       </span>`,
       async () => { if (deferredInstall) { deferredInstall.prompt(); await deferredInstall.userChoice; deferredInstall = null; } });
   });
   const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent || '');
   const isStandalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone;
   if (isIos && !isStandalone && !localStorage.getItem(LS_INSTALL)) {
     showInstallBanner(
-      `<span>${ic('share')}<span>想加到主畫面：點 Safari 下方的「分享」，再選「加入主畫面」。</span></span>
-       <button type="button" class="btn secondary small" data-dismiss>知道了</button>`, null);
+      `<span class="install-text">${ic('share')}<span><b>加入主畫面</b>點 Safari 下方的「分享」，再選「加入主畫面」。</span></span>
+       <span class="install-actions"><button type="button" class="btn secondary small" data-dismiss>知道了</button></span>`, null);
   }
 
   /* 供自動化 smoke test 使用 */
