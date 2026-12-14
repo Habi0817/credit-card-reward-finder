@@ -7,7 +7,7 @@
     lastUpdated: '2026-12-14',
     verifiedAt: '2026-12-14',
     disclaimer: '本工具資料為人工整理，僅供參考；回饋、通路認列、上限與活動期限一律依各銀行官網最新公告為準。刷卡前請先確認方案切換、登錄與名額狀態。',
-    categories: ['餐飲','網購','超商','超市量販','交通','加油','旅遊訂房','外送','行動支付','百貨','藥妝','影音訂閱','海外消費','日本消費','一般消費'],
+    categories: ['餐飲','網購','超商','超市量販','交通','加油','旅遊訂房','外送','行動支付','百貨','藥妝','影音訂閱','海外消費','日本消費','保費','一般消費'],
     payments: ['實體刷卡','LINE Pay','街口支付','全支付','icash Pay','iPASS MONEY','悠遊付','台灣Pay','Pi拍錢包','全盈+PAY','橘子支付','歐付寶','Apple Pay','Google Pay','Samsung Pay','Garmin Pay','台新Pay','玉山Wallet','王品瘋Pay','PX Pay','FamiPay','OPEN錢包','HiPay','中油Pay','PayPay','Alipay支付寶','WeChat Pay微信支付'],
     /* 付款方式分組（UI 下拉選單 optgroup 用；payments 仍為扁平清單供引擎比對） */
     paymentGroups: [
@@ -66,6 +66,10 @@
     transferCities: ['台北市','新北市','桃園市','基隆市','新竹市','新竹縣','台中市','彰化縣','台南市','高雄市','其他縣市（可能加價）'],
     /* 關鍵字 -> 類別推測（快速查詢用） */
     keywordMap: [
+      {keys:['保費','保險','壽險','產險'],category:'保費'},
+      {keys:['詹記','萬客什鍋','海底撈','屋馬','茶六','碳佐麻里','雞湯大叔','貳樓','50嵐','得正','五桐號','龜記','叮哥','饗饗','nagomi'],category:'餐飲'},
+      {keys:['小樹購'],category:'網購'},
+      {keys:['u-power','upower'],category:'加油'},
       {keys:['享鴨','陶板屋','西堤','夏慕尼','石二鍋','青花驕','莆田','藝奇','阪前','oh my!原燒','原燒','王品集團','王品','麥當勞','肯德基','星巴克','路易莎','85度c','咖啡','手搖','餐廳','火鍋','燒肉','壽司','拉麵','聚'],category:'餐飲'},
       {keys:['uber eats','foodpanda','外送','熊貓'],category:'外送'},
       {keys:['蝦皮','momo','pchome','酷澎','coupang','淘寶','天貓','amazon','博客來','東森','網購'],category:'網購'},
@@ -84,11 +88,17 @@
       {keys:['海外','國外','外幣'],category:'海外消費'}
     ],
     cards: [
-      { id:'taishin-richart', bank:'台新銀行', name:'Richart卡', rewardType:'台新Point（1點=1元）', benefitExpiry:'2027-12-31', verifiedAt:'2026-12-13', annualFee:3000, annualFeeNote:'首年免年費；次年起使用電子或行動簡訊帳單且生效即免年費（御璽/鈦金/晶緻卡正卡，依卡等而異）',
-        officialUrl:'https://www.taishinbank.com.tw/', note:'每天在 Richart Life App 切換方案；最高回饋需設定台新帳戶自動扣繳（LEVEL 2），未設定最高約1.3%。',
+      { id:'taishin-richart', bank:'台新銀行', name:'Richart卡', rewardType:'台新Point（1點=1元）', benefitExpiry:'2027-12-31', verifiedAt:'2026-12-14', annualFee:3000, annualFeeNote:'首年免年費；次年起使用電子或行動簡訊帳單且生效即免年費（御璽/鈦金/晶緻卡正卡，依卡等而異）',
+        officialUrl:'https://www.taishinbank.com.tw/', note:'每天在 Richart Life App 切換方案（7+1刷）；最高回饋需設定台新帳戶自動扣繳（LEVEL 2），未設定最高約1.3%。每月領券加碼：Richart Life App→優惠→優惠券→Richart卡加碼，LINE Pay券每月限量25萬張、月底開放次月券，記得每月領券。',
         rules:[
           {plan:'Pay著刷',difficulty:'需切換',fxFeeWaived:true,rate:3.8,cap:null,categories:['一般消費','餐飲','超商','超市量販','百貨','藥妝','日本消費'],payments:['台新Pay'],countries:['TW','JP'],conditions:'需設定台新帳戶自動扣繳；日本 PayPay 店家以台新Pay+掃碼適用，免1.5%國外交易服務費（活動至2026/12/31）'},
-          {plan:'Pay著刷',difficulty:'需切換',rate:2.3,cap:null,categories:['一般消費','餐飲','網購'],payments:['LINE Pay'],countries:['TW'],conditions:'需設定台新帳戶自動扣繳'},
+          {plan:'Pay著刷',rate:2.3,cap:null,categories:['*'],payments:['LINE Pay'],countries:['TW'],conditions:'切換Pay著刷＋設定台新帳戶自動扣繳（LEVEL 2）；四大超商、繳費無回饋。每月於Richart Life App領LINE Pay加碼券再享+1.5%（合計最高3.8%）',
+            coupon:{name:'LINE Pay加碼券',boost:1.5,cap:500,validFrom:'2026-10-01',validUntil:'2026-12-31',validity:'2026/10/1~12/31逐月領券，當月消費適用',claim:'Richart Life App→優惠→優惠券→Richart卡加碼→LINE Pay券；每月限量250,000張，於前月月底10:00開放次月券（12月券2026/11/30 10:00起），領完為止、逾期不補領',note:'須綁定台新LINE官方帳號個人化服務且回饋當下未封鎖；限台灣新台幣交易；須設定台新帳戶自扣；加碼上限500點/月'}},
+          {plan:'Pay著刷',difficulty:'需切換',rate:2.3,cap:null,categories:['*'],payments:['全盈+PAY'],countries:['TW'],conditions:'切換Pay著刷＋設定台新帳戶自動扣繳（LEVEL 2）；全盈+Pay綁定支付2.3%（2026/7/8起）'},
+          {plan:'Chill刷',difficulty:'需切換',merchantOnly:true,validUntil:'2026-12-31',rate:10,cap:null,categories:['餐飲'],merchants:['詹記麻辣火鍋','萬客什鍋','海底撈','屋馬燒肉','茶六燒肉堂','新村站著吃','燒肉政宗','碳佐麻里','雞湯大叔','gonna共樂遊','BRUN不然','CAFE ACME','貳樓','樂子','Fake Sober','Draft Land','臺虎精釀','ABV','50嵐','得正','五桐號','龜記','UG TEA','叮哥茶飲','CAFE!N','%Arabica','COMPOSE COFFEE'],countries:['TW'],conditions:'限時方案2026/7/8~12/31；指定火鍋/燒肉/餐酒館/手搖飲/咖啡獨立店10%，需切換Chill刷＋LEVEL 2（自扣）；百貨/外送平台內消費不加碼；可用LINE Pay綁定'},
+          {plan:'Chill刷',difficulty:'需切換',merchantOnly:true,validUntil:'2026-12-31',rate:5,cap:null,categories:['餐飲'],merchants:['饗饗','INPARADISE','NAGOMI','WEVERSE','K-MONSTAR','微樂客','五大唱片','FANME'],countries:['TW'],conditions:'限時方案2026/7/8~12/31；約會犒賞（饗饗/NAGOMI）與應援追星指定通路5%，需切換Chill刷＋LEVEL 2（自扣）'},
+          {plan:'保費',rate:1.3,cap:null,categories:['保費'],countries:['TW'],conditions:'保費一次付清免切換1.3%無上限；保險新戶領券首筆保費再享+6%（合計最高8%，搭配假日刷2%）',
+            coupon:{name:'保費新戶券',boost:6,cap:500,validFrom:'2026-11-01',validUntil:'2026-12-31',validity:'2026/11/1~12/31',claim:'Richart Life App→優惠→優惠券→Richart卡加碼→保費新戶券；2026/10/30 10:00起限量200,000張',note:'限保險新戶首筆保費一次付清；加碼上限500點；須設定台新帳戶自扣'}},
           {plan:'好饗刷',difficulty:'需切換',rate:3.3,cap:null,categories:['餐飲','外送'],merchants:['王品','享鴨','陶板屋','西堤','夏慕尼','Uber Eats','foodpanda'],countries:['TW'],conditions:'全臺餐飲（不含餐券）；需設定台新帳戶自動扣繳'},
           {plan:'數趣刷',difficulty:'需切換',rate:3.3,cap:null,categories:['網購','影音訂閱'],merchants:['蝦皮','momo','PChome','酷澎','淘寶','Amazon','Netflix','Spotify','ChatGPT'],countries:['TW','OVERSEAS'],conditions:'指定網購與訂閱通路；需設定台新帳戶自動扣繳'},
           {plan:'天天刷',difficulty:'需切換',rate:3.3,cap:null,categories:['超商','超市量販','交通','加油','藥妝'],countries:['TW'],conditions:'指定日常通路；需設定台新帳戶自動扣繳'},
@@ -98,18 +108,20 @@
           {plan:'一般消費',rate:0.3,cap:null,categories:['*'],countries:['*'],conditions:'未切到對應方案時的基本回饋'}
         ], lounge:null, transfer:null },
       { id:'esun-unicard', bank:'玉山銀行', name:'UniCard', rewardType:'玉山e point（1點=1元）', benefitExpiry:'2026-12-31', verifiedAt:'2026-12-13', annualFee:3000, annualFeeNote:'首年免年費；每年有消費、使用玉山帳戶自動扣繳或帳單e化期間免年費',
-        officialUrl:'https://www.esunbank.com/zh-tw/personal/credit-card/intro/bank-card/unicard', note:'百大指定消費方案於玉山Wallet切換，以每月最後一日最終方案計算。',
+        officialUrl:'https://www.esunbank.com/zh-tw/personal/credit-card/intro/bank-card/unicard', note:'百大指定消費方案於玉山Wallet切換，以每月最後一日最終方案計算。專屬領券優惠在玉山Wallet→我的→玉山Unicard-我的方案領取（餐飲加碼、週三全聯等，記得先領券再消費）。',
         rules:[
           {plan:'OPEN錢包綁卡回饋',merchantOnly:true,rate:10,cap:60,categories:['超商'],merchants:['7-ELEVEN','7-11','統一超商'],payments:['OPEN錢包'],countries:['TW'],minAmount:300,conditions:'2026/10/1~12/31 OPEN錢包綁本行信用卡於7-ELEVEN/統一集團指定通路單筆滿300元享10% OPENPOINT，每人每月上限60點，限量額滿為止'},
-          {plan:'UP選',difficulty:'需達標',rate:4.5,cap:5000,categories:['餐飲','網購','超商','超市量販','交通','加油','旅遊訂房','外送','行動支付','百貨','藥妝','影音訂閱','海外消費','日本消費'],countries:['TW','OVERSEAS','JP'],conditions:'百大指定消費；需完成任務（上月刷滿3萬+平均資產30萬）或以149點e point訂閱；加碼上限5,000點/月'},
-          {plan:'任意選',difficulty:'需切換',rate:3.5,cap:1000,categories:['餐飲','網購','超商','超市量販','交通','加油','旅遊訂房','外送','行動支付','百貨','藥妝','影音訂閱','海外消費','日本消費'],countries:['TW','OVERSEAS','JP'],conditions:'需在玉山Wallet自選8家指定消費；加碼上限1,000點/月'},
-          {plan:'簡單選',difficulty:'需切換',rate:3,cap:1000,categories:['餐飲','網購','超商','超市量販','交通','加油','旅遊訂房','外送','行動支付','百貨','藥妝','影音訂閱','海外消費','日本消費'],countries:['TW','OVERSEAS','JP'],conditions:'核卡預設方案，百大指定消費皆適用；加碼上限1,000點/月'},
+          {plan:'UP選',difficulty:'需達標',rate:4.5,cap:5000,categories:['餐飲','網購','超商','超市量販','交通','加油','旅遊訂房','外送','行動支付','百貨','藥妝','影音訂閱','海外消費','日本消費'],countries:['TW','OVERSEAS','JP'],conditions:'百大指定消費；需完成任務（上月刷滿3萬+平均資產30萬）或以149點e point訂閱；加碼上限5,000點/月。玉山Wallet領券：國內餐飲當月累計滿5,000再加碼3%（上限300點/月，2026/11/1~12/31）',coupon:{name:'國內餐飲領券加碼',boost:3,cap:300,categories:['餐飲'],validFrom:'2026-11-01',validUntil:'2026-12-31',validity:'2026/11/1~12/31',claim:'玉山Wallet→我的→玉山Unicard-我的方案→領取專屬優惠',note:'當月國內餐飲累計滿NT$5,000享加碼3%，上限300點/月'}},
+          {plan:'任意選',difficulty:'需切換',rate:3.5,cap:1000,categories:['餐飲','網購','超商','超市量販','交通','加油','旅遊訂房','外送','行動支付','百貨','藥妝','影音訂閱','海外消費','日本消費'],countries:['TW','OVERSEAS','JP'],conditions:'需在玉山Wallet自選8家指定消費；加碼上限1,000點/月。玉山Wallet領券：國內餐飲當月累計滿5,000再加碼3%（上限300點/月，2026/11/1~12/31）',coupon:{name:'國內餐飲領券加碼',boost:3,cap:300,categories:['餐飲'],validFrom:'2026-11-01',validUntil:'2026-12-31',validity:'2026/11/1~12/31',claim:'玉山Wallet→我的→玉山Unicard-我的方案→領取專屬優惠',note:'當月國內餐飲累計滿NT$5,000享加碼3%，上限300點/月'}},
+          {plan:'簡單選',difficulty:'需切換',rate:3,cap:1000,categories:['餐飲','網購','超商','超市量販','交通','加油','旅遊訂房','外送','行動支付','百貨','藥妝','影音訂閱','海外消費','日本消費'],countries:['TW','OVERSEAS','JP'],conditions:'核卡預設方案，百大指定消費皆適用；加碼上限1,000點/月。玉山Wallet領券：國內餐飲當月累計滿5,000再加碼3%（上限300點/月，2026/11/1~12/31）',coupon:{name:'國內餐飲領券加碼',boost:3,cap:300,categories:['餐飲'],validFrom:'2026-11-01',validUntil:'2026-12-31',validity:'2026/11/1~12/31',claim:'玉山Wallet→我的→玉山Unicard-我的方案→領取專屬優惠',note:'當月國內餐飲累計滿NT$5,000享加碼3%，上限300點/月'}},
+          {plan:'週三玉山日',difficulty:'需領券',merchantOnly:true,validUntil:'2026-12-31',weekdays:[3],rate:10,cap:100,categories:['超市量販'],merchants:['全聯','大全聯'],payments:['全支付','PX Pay'],countries:['TW'],minAmount:1000,conditions:'每週三先至玉山Wallet領取優惠，綁全支付/PX Pay於全聯/大全聯單筆滿1,000贈100點e point（約10%），每週三上限100點（2026/9/1~12/31）'},
           {plan:'一般消費',rate:1,cap:null,categories:['*'],countries:['*'],conditions:'需帳單e化＋玉山台幣帳戶自動扣繳；僅e化為0.3%'}
         ], lounge:null, transfer:null },
       { id:'cathay-cube', bank:'國泰世華銀行', name:'CUBE卡', rewardType:'小樹點（1點=1元）', benefitExpiry:'2026-12-31', verifiedAt:'2026-12-13', annualFee:1800, annualFeeNote:'首年免年費；次年申辦電子帳單、年消費滿NT$180,000或正卡年消費滿12次即免年費',
-        officialUrl:'https://www.cathay-cube.com.tw/', note:'CUBE App 每日切換方案；Level 2（自扣/本行繳卡費）3%、Level 3（財管貴賓）3.3%、Level 1 為2%，本工具以最高3.3%估算。綁第三方錢包多不適用指定回饋。2027/1/1起小樹點換哩程比例調整（長榮380點、亞洲萬里通390點、華航1,000點換1,000哩），回饋率本身2027條款尚未公告。',
+        officialUrl:'https://www.cathay-cube.com.tw/', note:'CUBE App 每日切換方案；Level 2（自扣/本行繳卡費）3%、Level 3（財管貴賓）3.3%、Level 1 為2%，本工具以最高3.3%估算。綁第三方錢包多不適用指定回饋。CUBE App領券活動不定期推出（如雙12小樹購領券+7%、週四外出用餐滿2,000獲5%券），領券後消費才計入。2027/1/1起小樹點換哩程比例調整（長榮380點、亞洲萬里通390點、華航1,000點換1,000哩），回饋率本身2027條款尚未公告。',
         rules:[
           {plan:'OPEN錢包綁卡回饋',merchantOnly:true,rate:10,cap:80,categories:['超商'],merchants:['7-ELEVEN','7-11','統一超商'],payments:['OPEN錢包'],countries:['TW'],minAmount:300,conditions:'2026/10/1~12/31 OPEN錢包綁本行信用卡於7-ELEVEN/統一集團指定通路單筆滿300元享10% OPENPOINT，每人每月上限80點，限量額滿為止'},
+          {plan:'玩數位',merchantOnly:true,validUntil:'2026-12-31',rate:3.3,cap:null,categories:['網購'],merchants:['小樹購'],countries:['TW'],conditions:'小樹購雙12限定：CUBE App領「雙12限時加碼7%」券後刷CUBE卡指定消費再加碼7%（合計最高10.3%），加碼上限700點，領券後消費才計入（2026/12/1~12/31）',coupon:{name:'雙12限時加碼7%券',boost:7,cap:700,validFrom:'2026-12-01',validUntil:'2026-12-31',validity:'2026/12/1~12/31',claim:'CUBE App領取「雙12限時加碼7%」優惠券',note:'排除小樹購電子票券商品訂單；加碼上限700點'}},
           {plan:'樂饗購',difficulty:'需切換',rate:3.3,cap:null,categories:['餐飲','外送','百貨','藥妝'],merchants:['王品','享鴨','麥當勞','Uber Eats','foodpanda','屈臣氏','康是美'],countries:['TW'],conditions:'指定百貨、餐飲、外送、藥妝；百貨店中櫃不列入'},
           {plan:'玩數位',difficulty:'需切換',rate:3.3,cap:null,categories:['網購','影音訂閱'],merchants:['蝦皮','momo','PChome','酷澎','淘寶','Netflix','Spotify','ChatGPT'],countries:['TW','OVERSEAS'],conditions:'指定電商與訂閱；訂閱扣款當天須切在此方案'},
           {plan:'趣旅行',difficulty:'需切換',rate:3.3,cap:null,categories:['旅遊訂房','交通','海外消費','日本消費'],countries:['TW','OVERSEAS','JP'],conditions:'海外實體、航空官網、訂房平台、高鐵/Uber等指定通路'},
@@ -146,6 +158,7 @@
         officialUrl:'https://bank.sinopac.com/', note:'需綁定LINE Pay並升等DAWAY GO（自扣＋電子帳單＋網銀會員等任務）。',
         rules:[
           {plan:'LINE Pay國內',difficulty:'需達標',rate:2,cap:300,categories:['一般消費','餐飲','網購','超商','超市量販','百貨','藥妝'],payments:['LINE Pay'],countries:['TW'],conditions:'基本0.5%＋綁LINE Pay加碼1.5%（上限300點/月）；新戶另有加碼活動'},
+          {plan:'LINE Pay領券滿額折',validUntil:'2026-12-31',rate:2,cap:300,categories:['*'],payments:['LINE Pay'],countries:['TW'],minAmount:10000,conditions:'LINE Pay領DAWAY卡優惠券，合作店家單筆實付滿10,000現折300（約+3%），每帳號每月限領1次、限量750張/月，先用先贏；排除境外/foodpanda/Uber Eats/Uber/Agoda/乘車碼',coupon:{name:'LINE Pay滿萬折300券',boost:3,cap:300,validUntil:'2026-12-31',validity:'領取當月使用（活動至2026/12/31）',claim:'LINE Pay App領取DAWAY卡優惠券，每月限量750張',note:'單筆滿NT$10,000現折NT$300'}},
           {plan:'國外消費',rate:2.5,cap:null,categories:['海外消費','日本消費'],countries:['OVERSEAS','JP'],conditions:'國外一般消費無上限（需綁LINE Pay）'},
           {plan:'一般消費',rate:0.5,cap:null,categories:['*'],countries:['*'],conditions:'國內一般消費基本回饋'}
         ], lounge:null, transfer:null },

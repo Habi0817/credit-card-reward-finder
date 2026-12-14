@@ -16,15 +16,16 @@
   /* ---------- 資料日期／難度／到期／年費（新引擎欄位，缺欄位時 fallback） ---------- */
   const dataDate = () => DATA.verifiedAt || DATA.lastUpdated || '';
   const cardVerifiedAt = (c, r) => (r && r.verifiedAt) || (c && c.verifiedAt) || DATA.verifiedAt || DATA.lastUpdated || '';
-  const DIFF_LEVEL = { '無腦刷': 0, '需切換': 1, '需登錄': 2, '需達標': 3, '限新戶': 4 };
-  const DIFF_CLASS = { '無腦刷': 'diff-easy', '需切換': 'diff-switch', '需登錄': 'diff-amber', '需達標': 'diff-amber', '限新戶': 'diff-new' };
+  const DIFF_LEVEL = { '無腦刷': 0, '需切換': 1, '需領券': 2, '需登錄': 3, '需達標': 4, '限新戶': 5 };
+  const DIFF_CLASS = { '無腦刷': 'diff-easy', '需切換': 'diff-switch', '需領券': 'diff-coupon', '需登錄': 'diff-amber', '需達標': 'diff-amber', '限新戶': 'diff-new' };
   function difficultyOf(r) {
     if (r && r.difficulty) return r.difficulty;
     const rule = (r && r.rule) || {};
     const text = [rule.conditions, rule.plan, r && r.card && r.card.note].filter(Boolean).join(' ');
     if (/新戶/.test(text)) return '限新戶';
-    if (/登錄/.test(text)) return '需登錄';
     if (/達標|任務|門檻|刷滿|消費滿|資產/.test(text)) return '需達標';
+    if (/登錄/.test(text)) return '需登錄';
+    if (rule.coupon || /領券|優惠券|加碼券/.test(text)) return '需領券';
     if (rule.plan && rule.plan !== '一般消費') return '需切換';
     return '無腦刷';
   }
@@ -305,10 +306,11 @@
         <div class="reward-box">
           <div class="reward-label">${overseas ? '淨回饋（扣手續費）' : '預估回饋'}</div>
           <div class="reward-big">${money(headline)}</div>
-          <span class="rate-pill">回饋率 ${r.rate}%</span>
+          <span class="rate-pill">${r.coupon ? `領券後 ${r.rate}%（原 ${r.baseRate}%＋${r.coupon.boost}%）` : `回饋率 ${r.rate}%`}</span>
         </div>
       </div>
       ${needSwitch ? `<div class="switch-note">${ic('swap')}<span>刷之前要先切換至「${esc(rule.plan)}」方案（或符合該方案條件）</span></div>` : ''}
+      ${r.coupon ? `<div class="coupon-note">${ic('ticket')}<span><strong>領券加碼：${esc(r.coupon.name || 'App優惠券')} +${r.coupon.boost}%</strong>（本次加碼 ${money(r.couponReward)}${r.coupon.cap != null ? `，加碼上限 ${money(r.coupon.cap)}` : ''}）<br>領取：${esc(r.coupon.claim || '於銀行App領取優惠券')}${r.coupon.validity ? `<br>效期：${esc(r.coupon.validity)}` : ''}${r.coupon.note ? `<br>${esc(r.coupon.note)}` : ''}</span></div>` : ''}
       <dl class="cond">
         ${showFx ? `<div class="cond-row"><dt>回饋</dt><dd>${money(r.reward)}</dd></div>
         <div class="cond-row"><dt>國外手續費</dt><dd>${fxFee > 0 ? `−${money(fxFee)}（${fxFeeRate}%）` : '免手續費（0%）'}</dd></div>

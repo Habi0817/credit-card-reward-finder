@@ -1,13 +1,13 @@
 /* Service Worker：離線快取（相對路徑，GitHub Pages 子路徑安全）
    更新資產時請同步 bump index.html 的 ?v= 版本與下方 CACHE 名稱。 */
-const CACHE = 'ccrf-v20261214j';
+const CACHE = 'ccrf-v20261214k';
 const ASSETS = [
   './',
   'index.html',
-  'css/styles.css?v=20261214j',
-  'js/data.js?v=20261214j',
-  'js/engine.js?v=20261214j',
-  'js/app.js?v=20261214j',
+  'css/styles.css?v=20261214k',
+  'js/data.js?v=20261214k',
+  'js/engine.js?v=20261214k',
+  'js/app.js?v=20261214k',
   'manifest.webmanifest',
   'icons/icon.svg'
 ];

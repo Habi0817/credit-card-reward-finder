@@ -45,10 +45,11 @@
     return fallback;
   }
 
-  // 取得難度：無腦刷0 / 需切換1 / 需登錄2 / 需達標3 / 限新戶4
-  // rule.difficulty 為合法標籤（或 0~4 整數）時以該欄位為準；否則由 plan + conditions 推導，
-  // 多種條件並存時以最難者為準：限新戶 > 需達標 > 需登錄 > 需切換 > 無腦刷。
-  const DIFFICULTY_LABELS = ['無腦刷', '需切換', '需登錄', '需達標', '限新戶'];
+  // 取得難度：無腦刷0 / 需切換1 / 需領券2 / 需登錄3 / 需達標4 / 限新戶5
+  // rule.difficulty 為合法標籤（或整數）時以該欄位為準；否則由 plan + conditions 推導，
+  // 多種條件並存時以最難者為準：限新戶 > 需達標 > 需登錄 > 需領券 > 需切換 > 無腦刷。
+  // rule.coupon（網銀/App領券加碼）存在時至少為「需領券」。
+  const DIFFICULTY_LABELS = ['無腦刷', '需切換', '需領券', '需登錄', '需達標', '限新戶'];
   function difficultyOf(rule) {
     const r = rule || {};
     if (typeof r.difficulty === 'string' && DIFFICULTY_LABELS.includes(r.difficulty)) {
@@ -57,12 +58,13 @@
     if (Number.isInteger(r.difficulty) && r.difficulty >= 0 && r.difficulty < DIFFICULTY_LABELS.length) {
       return { label: DIFFICULTY_LABELS[r.difficulty], level: r.difficulty };
     }
-    const text = [r.plan, r.conditions].filter(Boolean).join(' ');
+    const text = [r.plan, r.conditions, r.coupon && r.coupon.claim].filter(Boolean).join(' ');
     let level = 0;
     if (/切換|方案/.test(text)) level = Math.max(level, 1);
-    if (/登錄|搶|名額|限量/.test(text)) level = Math.max(level, 2);
-    if (/刷滿|達標|門檻|資產|任務|訂閱/.test(text)) level = Math.max(level, 3);
-    if (/新戶/.test(text)) level = Math.max(level, 4);
+    if (r.coupon || /領券|優惠券|加碼券/.test(text)) level = Math.max(level, 2);
+    if (/登錄|搶|名額/.test(text)) level = Math.max(level, 3);
+    if (/刷滿|達標|門檻|資產|任務|訂閱/.test(text)) level = Math.max(level, 4);
+    if (/新戶/.test(text)) level = Math.max(level, 5);
     return { label: DIFFICULTY_LABELS[level], level };
   }
 
@@ -95,22 +97,56 @@
     // 金額門檻
     if (rule.minAmount && (q.amount || 0) < rule.minAmount) return false;
     // 日期條件
+    const refDate = /^\d{4}-\d{2}-\d{2}/.test(q.date || '') ? q.date : todayISO();
+    if (rule.validFrom && refDate < rule.validFrom) return false;
+    if (rule.validUntil && refDate > rule.validUntil) return false;
     if (q.date) {
       const d = new Date(q.date + 'T12:00:00');
       if (!isNaN(d)) {
         const day = d.getDay();
         if (rule.weekendOnly && !(day === 0 || day === 6)) return false;
         if (rule.evenDayOnly && d.getDate() % 2 !== 0) return false;
+        if (Array.isArray(rule.weekdays) && rule.weekdays.length && !rule.weekdays.includes(day)) return false;
       }
     }
     // 權益是否已過期（查詢日期晚於到期日則排除該規則所屬卡片權益，改以基本規則呈現並標示）
     return true;
   }
 
-  function estimate(rule, amount) {
+  // 網銀/App領券加碼：rule.coupon = {name, boost(加碼%), cap(加碼上限), claim(領取方式),
+  // validity(效期說明), validFrom, validUntil, categories/merchants(適用範圍,選填), note}
+  // 領券後回饋 = 方案回饋(依 rule.cap) + 加碼回饋(依 coupon.cap)，兩上限分開計算。
+  function couponActive(rule, q) {
+    const cp = rule && rule.coupon;
+    if (!cp || !(cp.boost > 0)) return false;
+    const query = q || {};
+    const refDate = /^\d{4}-\d{2}-\d{2}/.test(query.date || '') ? query.date : todayISO();
+    if (cp.validFrom && refDate < cp.validFrom) return false;
+    if (cp.validUntil && refDate > cp.validUntil) return false;
+    if (Array.isArray(cp.categories) && cp.categories.length &&
+        !(query.category && cp.categories.includes(query.category))) return false;
+    if (Array.isArray(cp.merchants) && cp.merchants.length) {
+      const kw = norm(query.keyword);
+      if (!kw || !cp.merchants.some((m) => kw.includes(norm(m)) || norm(m).includes(kw))) return false;
+    }
+    return true;
+  }
+
+  function estimate(rule, amount, q) {
     const raw = (amount || 0) * (rule.rate || 0) / 100;
     const capped = rule.cap == null ? raw : Math.min(raw, rule.cap);
-    return { raw: Math.round(raw), reward: Math.round(capped), capped: rule.cap != null && raw > rule.cap };
+    let couponReward = 0, couponCapped = false;
+    if (couponActive(rule, q)) {
+      const cpRaw = (amount || 0) * rule.coupon.boost / 100;
+      couponReward = rule.coupon.cap == null ? cpRaw : Math.min(cpRaw, rule.coupon.cap);
+      couponCapped = rule.coupon.cap != null && cpRaw > rule.coupon.cap;
+    }
+    return {
+      raw: Math.round(raw), baseReward: Math.round(capped),
+      couponReward: Math.round(couponReward), couponCapped,
+      reward: Math.round(capped) + Math.round(couponReward),
+      capped: rule.cap != null && raw > rule.cap
+    };
   }
 
   // 海外交易手續費率（%）：國外消費預設 1.5%，可由 rule.fxFee / card.fxFee 覆寫，
@@ -135,12 +171,15 @@
     const verifiedAt = card.verifiedAt || (data && (data.verifiedAt || data.lastUpdated)) || null;
     let best = null;
     for (const rule of matches) {
-      const est = estimate(rule, query.amount);
+      const est = estimate(rule, query.amount, query);
+      const cpOn = couponActive(rule, query);
       const fxFeeRate = fxFeeRateOf(card, rule, query);
       const fxFee = Math.round((query.amount || 0) * fxFeeRate / 100);
       const diff = difficultyOf(rule);
       const cand = {
-        card, rule, rate: rule.rate, cap: rule.cap, reward: est.reward, rawReward: est.raw,
+        card, rule, rate: rule.rate + (cpOn ? rule.coupon.boost : 0), baseRate: rule.rate,
+        coupon: cpOn ? rule.coupon : null, couponReward: est.couponReward, baseReward: est.baseReward,
+        cap: rule.cap, reward: est.reward, rawReward: est.raw,
         capped: est.capped, expiry: card.benefitExpiry,
         expired, difficulty: diff.label, difficultyLevel: diff.level, verifiedAt,
         fxFee, fxFeeRate, netReward: est.reward - fxFee, payment: query.payment || ''
@@ -372,7 +411,7 @@
     return { ids, invalid };
   }
 
-  const api = { guessCategory, guessPayment, isMobilePayment, paymentMatches, MOBILE_PAYMENTS, ruleMatches, estimate, bestForCard, sortResults, rankCards, daysUntil, expiringCards, searchLounge, searchTransfer, difficultyOf, portfolioAnalysis, encodeOwned, decodeOwned };
+  const api = { guessCategory, guessPayment, isMobilePayment, paymentMatches, MOBILE_PAYMENTS, ruleMatches, estimate, bestForCard, sortResults, rankCards, daysUntil, expiringCards, searchLounge, searchTransfer, difficultyOf, couponActive, DIFFICULTY_LABELS, portfolioAnalysis, encodeOwned, decodeOwned };
   root.RewardEngine = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

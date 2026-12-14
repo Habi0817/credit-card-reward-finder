@@ -100,18 +100,20 @@ test('difficultyOf：推導、優先序與明確欄位覆寫', () => {
   assert.deepEqual(E.difficultyOf({}), { label: '無腦刷', level: 0 });
   assert.deepEqual(E.difficultyOf(null), { label: '無腦刷', level: 0 });
   assert.deepEqual(E.difficultyOf({ plan: '需切換方案' }), { label: '需切換', level: 1 });
-  assert.deepEqual(E.difficultyOf({ conditions: '需登錄，限量名額搶完為止' }), { label: '需登錄', level: 2 });
-  assert.deepEqual(E.difficultyOf({ conditions: '刷滿門檻達標' }), { label: '需達標', level: 3 });
-  assert.deepEqual(E.difficultyOf({ conditions: '資產達標或完成任務' }), { label: '需達標', level: 3 });
-  assert.deepEqual(E.difficultyOf({ conditions: '新戶限定' }), { label: '限新戶', level: 4 });
-  // 最難者勝：限新戶 > 需達標 > 需登錄 > 需切換
+  assert.deepEqual(E.difficultyOf({ conditions: '需登錄，限量名額搶完為止' }), { label: '需登錄', level: 3 });
+  assert.deepEqual(E.difficultyOf({ conditions: '刷滿門檻達標' }), { label: '需達標', level: 4 });
+  assert.deepEqual(E.difficultyOf({ conditions: '資產達標或完成任務' }), { label: '需達標', level: 4 });
+  assert.deepEqual(E.difficultyOf({ conditions: '新戶限定' }), { label: '限新戶', level: 5 });
+  assert.deepEqual(E.difficultyOf({ conditions: '每月領取優惠券加碼' }), { label: '需領券', level: 2 });
+  assert.deepEqual(E.difficultyOf({ coupon: { boost: 1.5 } }), { label: '需領券', level: 2 });
+  // 最難者勝：限新戶 > 需達標 > 需登錄 > 需領券 > 需切換
   assert.equal(E.difficultyOf({ plan: '切換方案', conditions: '新戶需登錄並刷滿' }).label, '限新戶');
   assert.equal(E.difficultyOf({ plan: '切換方案', conditions: '需登錄且刷滿' }).label, '需達標');
   assert.equal(E.difficultyOf({ plan: '切換方案', conditions: '需登錄' }).label, '需登錄');
   // 明確欄位覆寫推導；不合法欄位則回退推導
   assert.deepEqual(E.difficultyOf({ difficulty: '無腦刷', conditions: '新戶需登錄刷滿' }), { label: '無腦刷', level: 0 });
-  assert.deepEqual(E.difficultyOf({ difficulty: '需登錄', conditions: '' }), { label: '需登錄', level: 2 });
-  assert.deepEqual(E.difficultyOf({ difficulty: 'bogus', conditions: '需登錄' }), { label: '需登錄', level: 2 });
+  assert.deepEqual(E.difficultyOf({ difficulty: '需登錄', conditions: '' }), { label: '需登錄', level: 3 });
+  assert.deepEqual(E.difficultyOf({ difficulty: 'bogus', conditions: '需登錄' }), { label: '需登錄', level: 3 });
 });
 
 test('rankCards 新欄位與 expired 降級排序（owned 與 recommended）', () => {
@@ -331,4 +333,47 @@ test('通用行動支付標記與指定支付名單', () => {
   assert.ok(px.owned[0].rate < 2);
   const opay = E.rankCards(DATA, ['hncb-i-shopping'], { keyword: '', category: '餐飲', payment: '歐付寶', amount: 1000, country: 'TW', date: '2026-12-14' });
   assert.equal(opay.owned[0].rate, 2);
+});
+
+
+test('領券加碼 coupon：疊加計算、雙上限、效期與範圍、難度與排序', () => {
+  const couponRule = rule({ plan: 'Pay著刷', rate: 2.3, categories: ['*'], payments: ['LINE Pay'],
+    conditions: '切換方案，每月領券加碼',
+    coupon: { name: 'LINE Pay加碼券', boost: 1.5, cap: 500, validFrom: '2026-10-01', validUntil: '2026-12-31', claim: 'App領券' } });
+  const data = fixtureData([
+    fixtureCard('coupon-card', [couponRule]),
+    fixtureCard('plain-card', [rule({ rate: 3, categories: ['*'] })])
+  ]);
+  const q = { keyword: '', category: '一般消費', payment: 'LINE Pay', amount: 10000, country: 'TW', date: '2026-12-14' };
+  const res = E.rankCards(data, ['coupon-card', 'plain-card'], q, 'reward', 'desc');
+  const cp = res.owned.find((r) => r.card.id === 'coupon-card');
+  assert.equal(cp.baseRate, 2.3);
+  assert.equal(cp.rate, 3.8); // 領券後合計
+  assert.equal(cp.baseReward, 230);
+  assert.equal(cp.couponReward, 150);
+  assert.equal(cp.reward, 380);
+  assert.equal(cp.difficulty, '需領券');
+  assert.equal(res.owned[0].card.id, 'coupon-card'); // 最高回饋排序以領券後計
+  // 加碼上限：刷 10 萬，加碼封頂 500
+  const big = E.rankCards(data, ['coupon-card'], { ...q, amount: 100000 }, 'reward', 'desc');
+  assert.equal(big.owned[0].couponReward, 500);
+  assert.equal(big.owned[0].reward, 2300 + 500);
+  // 效期外不加碼
+  const after = E.rankCards(data, ['coupon-card'], { ...q, date: '2027-01-15' }, 'reward', 'desc');
+  assert.equal(after.owned[0].coupon, null);
+  assert.equal(after.owned[0].rate, 2.3);
+  assert.equal(after.owned[0].reward, 230);
+  // 最省事排序：無腦刷在需領券之前，即使領券後回饋較高
+  const easy = E.rankCards(data, ['coupon-card', 'plain-card'], q, 'easy', 'desc');
+  assert.deepEqual(easy.owned.map((r) => r.card.id), ['plain-card', 'coupon-card']);
+  // coupon 範圍限定類別
+  const scoped = rule({ rate: 4.5, categories: ['餐飲', '網購'],
+    coupon: { boost: 3, cap: 300, categories: ['餐飲'], validUntil: '2026-12-31' } });
+  assert.equal(E.estimate(scoped, 10000, { category: '餐飲', date: '2026-12-14' }).couponReward, 300);
+  assert.equal(E.estimate(scoped, 10000, { category: '網購', date: '2026-12-14' }).couponReward, 0);
+  // rule validUntil / weekdays
+  const wed = rule({ rate: 10, weekdays: [3], validUntil: '2026-12-31' });
+  assert.equal(E.ruleMatches(wed, { category: '一般消費', country: 'TW', date: '2026-12-16' }), true); // 週三
+  assert.equal(E.ruleMatches(wed, { category: '一般消費', country: 'TW', date: '2026-12-17' }), false);
+  assert.equal(E.ruleMatches(wed, { category: '一般消費', country: 'TW', date: '2027-01-06' }), false); // 過效期
 });
