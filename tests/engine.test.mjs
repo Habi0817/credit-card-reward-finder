@@ -101,20 +101,27 @@ test('difficultyOf：推導、優先序與明確欄位覆寫', () => {
   assert.deepEqual(E.difficultyOf({}), { label: '無腦刷', level: 0 });
   assert.deepEqual(E.difficultyOf(null), { label: '無腦刷', level: 0 });
   assert.deepEqual(E.difficultyOf({ plan: '需切換方案' }), { label: '需切換', level: 1 });
-  assert.deepEqual(E.difficultyOf({ conditions: '需登錄，限量名額搶完為止' }), { label: '需登錄', level: 3 });
-  assert.deepEqual(E.difficultyOf({ conditions: '刷滿門檻達標' }), { label: '需達標', level: 4 });
-  assert.deepEqual(E.difficultyOf({ conditions: '資產達標或完成任務' }), { label: '需達標', level: 4 });
-  assert.deepEqual(E.difficultyOf({ conditions: '新戶限定' }), { label: '限新戶', level: 5 });
-  assert.deepEqual(E.difficultyOf({ conditions: '每月領取優惠券加碼' }), { label: '需領券', level: 2 });
-  assert.deepEqual(E.difficultyOf({ coupon: { boost: 1.5 } }), { label: '需領券', level: 2 });
-  // 最難者勝：限新戶 > 需達標 > 需登錄 > 需領券 > 需切換
+  assert.deepEqual(E.difficultyOf({ conditions: '需登錄，限量名額搶完為止' }), { label: '需登錄', level: 4 });
+  assert.deepEqual(E.difficultyOf({ conditions: '刷滿門檻達標' }), { label: '需達標', level: 5 });
+  assert.deepEqual(E.difficultyOf({ conditions: '資產達標或完成任務' }), { label: '需達標', level: 5 });
+  assert.deepEqual(E.difficultyOf({ conditions: '新戶限定' }), { label: '限新戶', level: 6 });
+  assert.deepEqual(E.difficultyOf({ conditions: '每月領取優惠券加碼' }), { label: '需領券', level: 3 });
+  assert.deepEqual(E.difficultyOf({ coupon: { boost: 1.5 } }), { label: '需領券', level: 3 });
+  // 最難者勝：限新戶 > 需達標 > 需登錄 > 需領券 > 需綁定 > 需切換
   assert.equal(E.difficultyOf({ plan: '切換方案', conditions: '新戶需登錄並刷滿' }).label, '限新戶');
   assert.equal(E.difficultyOf({ plan: '切換方案', conditions: '需登錄且刷滿' }).label, '需達標');
   assert.equal(E.difficultyOf({ plan: '切換方案', conditions: '需登錄' }).label, '需登錄');
   // 明確欄位覆寫推導；不合法欄位則回退推導
   assert.deepEqual(E.difficultyOf({ difficulty: '無腦刷', conditions: '新戶需登錄刷滿' }), { label: '無腦刷', level: 0 });
-  assert.deepEqual(E.difficultyOf({ difficulty: '需登錄', conditions: '' }), { label: '需登錄', level: 3 });
-  assert.deepEqual(E.difficultyOf({ difficulty: 'bogus', conditions: '需登錄' }), { label: '需登錄', level: 3 });
+  assert.deepEqual(E.difficultyOf({ difficulty: '需登錄', conditions: '' }), { label: '需登錄', level: 4 });
+  assert.deepEqual(E.difficultyOf({ difficulty: 'bogus', conditions: '需登錄' }), { label: '需登錄', level: 4 });
+  // 資格前提至少需綁定：即使明寫需切換/無腦刷也不得掩蓋未滿足歸零/降級的後果
+  const prereq = { id: 'x-binding', kind: 'zero', label: '須綁定', failText: '須綁定，否則 0 點', state: 'unknown' };
+  assert.deepEqual(E.difficultyOf({ prerequisite: prereq }), { label: '需綁定', level: 2 });
+  assert.deepEqual(E.difficultyOf({ difficulty: '需切換', prerequisite: prereq }), { label: '需綁定', level: 2 });
+  assert.deepEqual(E.difficultyOf({ difficulty: '無腦刷', prerequisite: prereq }), { label: '需綁定', level: 2 });
+  // 更難的條件仍勝出
+  assert.equal(E.difficultyOf({ difficulty: '需達標', prerequisite: prereq }).label, '需達標');
 });
 
 test('rankCards 新欄位與 expired 降級排序（owned 與 recommended）', () => {
@@ -897,4 +904,74 @@ test('基本回饋亦到期：有條款證據的卡1/1起估0待確認，排名�
   const rn = E.bestForCard(renewed, q('享鴨', '餐飲', 1000, '2027-01-01'));
   assert.equal(rn.rate, 9);
   assert.equal(rn.reward, 90);
+});
+
+test('資格前提 prerequisite：foodpanda 基本1%亦須綁定 pandapay，條件估算不靜默確認', () => {
+  const q = (keyword, category, amount, date, payment) => ({
+    keyword, category, amount, payment: payment || '實體刷卡', country: 'TW', date });
+  // Uber Eats NT$1,000：基本1%估10胖達幣，但前提警示須隨金額呈現、標條件估算
+  const ue = E.rankCards(DATA, ['ctbc-foodpanda'],
+    q('Uber Eats', '外送', 1000, '2026-12-16')).owned[0];
+  assert.equal(ue.reward, 10);
+  assert.equal(ue.prerequisite.kind, 'zero');
+  assert.equal(ue.prerequisite.id, 'pandapay-binding');
+  assert.equal(ue.prerequisite.failText, '須綁定有效 pandapay，否則 0 點');
+  assert.equal(ue.prerequisiteState, 'unknown');
+  assert.equal(ue.conditionalEstimate, true);
+  assert.equal(ue.difficulty, '需綁定');
+  assert.ok(ue.conditionsText.startsWith('須綁定有效 pandapay，否則 0 點'),
+    '適用條件最前須寫前提，不得只藏在卡片備註：' + ue.conditionsText);
+  // foodpanda NT$288：5%估14，難度需達標（更難者勝）但前提仍在
+  const fp = E.rankCards(DATA, ['ctbc-foodpanda'],
+    q('foodpanda', '外送', 288, '2026-12-16')).owned[0];
+  assert.equal(fp.reward, 14);
+  assert.equal(fp.difficulty, '需達標');
+  assert.equal(fp.prerequisite.failText, '須綁定有效 pandapay，否則 0 點');
+  assert.equal(fp.conditionalEstimate, true);
+  assert.ok(fp.conditionsText.includes('須綁定有效 pandapay，否則 0 點'));
+  // 到期行為不變：2027-01-01 基本亦到期，估0待確認、不掛前提 chip
+  const exp = E.rankCards(DATA, ['ctbc-foodpanda'],
+    q('Uber Eats', '外送', 1000, '2027-01-01')).owned[0];
+  assert.equal(exp.reward, 0);
+  assert.equal(exp.baseExpired, true);
+  assert.equal(exp.prerequisite, null);
+  assert.equal(exp.conditionalEstimate, false);
+  // OPEN錢包 OPENPOINT 非胖達幣，不受 pandapay 前提影響
+  const open = E.rankCards(DATA, ['ctbc-foodpanda'],
+    q('7-ELEVEN', '超商', 300, '2026-12-16', 'OPEN錢包')).owned[0];
+  assert.equal(open.reward, 30);
+  assert.equal(open.prerequisite, null);
+});
+
+test('資格前提 sweep：降級型（自扣/等級）標條件估算與需綁定難度', () => {
+  const q = (keyword, category, amount, payment) => ({
+    keyword, category, amount, payment: payment || '實體刷卡', country: 'TW', date: '2026-12-16' });
+  // Richart 好饗刷3.3%須台新自扣 LEVEL2，未設定最高約1.3%
+  const richart = E.rankCards(DATA, ['taishin-richart'], q('享鴨', '餐飲', 1000)).owned[0];
+  assert.equal(richart.prerequisite.kind, 'tier');
+  assert.match(richart.prerequisite.failText, /台新帳戶自扣/);
+  assert.equal(richart.conditionalEstimate, true);
+  assert.equal(richart.difficulty, '需綁定');
+  // CUBE 樂饗購3.3%須 Level 3，Level 2為3%、Level 1為2%
+  const cube = E.rankCards(DATA, ['cathay-cube'], q('享鴨', '餐飲', 1000)).owned[0];
+  assert.equal(cube.prerequisite.kind, 'tier');
+  assert.match(cube.prerequisite.failText, /Level 3/);
+  assert.equal(cube.difficulty, '需綁定');
+  // DAWAY LINE Pay：未升等 DAWAY GO 僅基本0.5%
+  const daway = E.rankCards(DATA, ['sinopac-daway'], q('', '一般消費', 1000, 'LINE Pay')).owned[0];
+  assert.match(daway.prerequisite.failText, /DAWAY GO/);
+  // 無前提的卡不標條件估算
+  const plain = E.rankCards(DATA, ['scb-cashback-signature'], q('', '一般消費', 1000)).owned[0];
+  assert.equal(plain.prerequisite, null);
+  assert.equal(plain.conditionalEstimate, false);
+  // 最省事排序：無腦刷在需綁定之前，即使條件估算回饋較高
+  const data = fixtureData([
+    fixtureCard('bind-rich', [rule({ rate: 5, prerequisite: { id: 'b', kind: 'zero', label: '須綁定', failText: '須綁定，否則 0 點', state: 'unknown' } })]),
+    fixtureCard('plain-poor', [rule({ rate: 1 })])
+  ]);
+  const easy = E.rankCards(data, ['bind-rich', 'plain-poor'],
+    { category: '一般消費', amount: 1000, country: 'TW', date: '2026-12-16' }, 'easy', 'desc');
+  assert.deepEqual(easy.owned.map((r) => r.card.id), ['plain-poor', 'bind-rich']);
+  assert.equal(easy.owned[1].difficulty, '需綁定');
+  assert.equal(easy.owned[1].conditionalEstimate, true);
 });

@@ -75,11 +75,19 @@
     return fallback;
   }
 
-  // 取得難度：無腦刷0 / 需切換1 / 需領券2 / 需登錄3 / 需達標4 / 限新戶5
+  // 取得難度：無腦刷0 / 需切換1 / 需綁定2 / 需領券3 / 需登錄4 / 需達標5 / 限新戶6
   // rule.difficulty 為合法標籤（或整數）時以該欄位為準；否則由 plan + conditions 推導，
-  // 多種條件並存時以最難者為準：限新戶 > 需達標 > 需登錄 > 需領券 > 需切換 > 無腦刷。
-  // rule.coupon（網銀/App領券加碼）存在時至少為「需領券」。
-  const DIFFICULTY_LABELS = ['無腦刷', '需切換', '需領券', '需登錄', '需達標', '限新戶'];
+  // 多種條件並存時以最難者為準：限新戶 > 需達標 > 需登錄 > 需領券 > 需綁定 > 需切換 > 無腦刷。
+  // rule.coupon（網銀/App領券加碼）存在時至少為「需領券」；
+  // rule.prerequisite（資格前提：綁定錢包/自扣/等級等，未滿足歸零或降級）存在時至少為「需綁定」，
+  // 即使 rule.difficulty 明寫較低標籤亦然——前提未滿足的後果不得被低難度徽章掩蓋。
+  const DIFFICULTY_LABELS = ['無腦刷', '需切換', '需綁定', '需領券', '需登錄', '需達標', '限新戶'];
+  const DIFF = Object.fromEntries(DIFFICULTY_LABELS.map((label, i) => [label, i]));
+  // 資格前提：rule 層級優先，其次 card 層級。kind zero=未滿足全歸零、tier=未滿足降級；
+  // state unknown=使用者資格未知，預估為條件估算（金額照列、金額旁警示，不靜默當已確認）。
+  function prerequisiteOf(card, rule) {
+    return (rule && rule.prerequisite) || (card && card.prerequisite) || null;
+  }
   // query 提供時，難度只反映「本次查詢適用」的條件：不適用的領券加碼（類別/商家/效期不符）
   // 不得讓結果顯示「需領券」，該券改列入 otherOffers（見 bestForCard）。
   function difficultyOf(rule, query) {
@@ -92,29 +100,35 @@
     const couponCounts = couponState === 'active' || couponState === 'conditional';
     const conditionalBoost = couponState === 'conditional' ||
       (query && r.conditionalUpside && !upsideCounted(r, query));
+    // 資格前提（綁定/自扣/等級）至少需綁定；條件式加碼至少需達標
+    const floor = Math.max(r.prerequisite ? DIFF['需綁定'] : 0,
+      conditionalBoost ? DIFF['需達標'] : 0);
+    const withFloor = (level) => {
+      const lv = Math.max(level, floor);
+      return { label: DIFFICULTY_LABELS[lv], level: lv };
+    };
     if (couponCounts && typeof r.difficulty === 'string' && DIFFICULTY_LABELS.includes(r.difficulty)) {
-      const lv = DIFFICULTY_LABELS.indexOf(r.difficulty);
-      const level = conditionalBoost ? Math.max(lv, 4) : lv;
-      return { label: DIFFICULTY_LABELS[level], level };
+      return withFloor(DIFFICULTY_LABELS.indexOf(r.difficulty));
     }
     if (couponCounts && Number.isInteger(r.difficulty) && r.difficulty >= 0 && r.difficulty < DIFFICULTY_LABELS.length) {
-      return { label: DIFFICULTY_LABELS[r.difficulty], level: r.difficulty };
+      return withFloor(r.difficulty);
     }
     if (!couponCounts && typeof r.difficulty === 'string' && r.difficulty !== '需領券' && DIFFICULTY_LABELS.includes(r.difficulty)) {
-      return { label: r.difficulty, level: DIFFICULTY_LABELS.indexOf(r.difficulty) };
+      return withFloor(DIFFICULTY_LABELS.indexOf(r.difficulty));
     }
     let conditions = String(r.conditions || '');
     if (!couponCounts) conditions = conditions.replace(/[^。；]*領券[^。；]*/g, '');
     const text = [r.plan, conditions, couponCounts && r.coupon && r.coupon.claim].filter(Boolean).join(' ');
     let level = 0;
-    if (/切換|方案/.test(text)) level = Math.max(level, 1);
-    if ((couponCounts && r.coupon) || /領券|優惠券|加碼券/.test(text)) level = Math.max(level, 2);
+    if (/切換|方案/.test(text)) level = Math.max(level, DIFF['需切換']);
+    if (r.prerequisite) level = Math.max(level, DIFF['需綁定']);
+    if ((couponCounts && r.coupon) || /領券|優惠券|加碼券/.test(text)) level = Math.max(level, DIFF['需領券']);
     // 條件式加碼（累積門檻/資格未知，未計入預估）至少為需達標；查詢金額本身達門檻已計入者不在此列
-    if (couponState === 'conditional' || (query && r.conditionalUpside && !upsideCounted(r, query))) level = Math.max(level, 4);
-    if (/登錄|搶|名額/.test(text)) level = Math.max(level, 3);
-    if (/刷滿|達標|門檻|資產|任務|訂閱/.test(text)) level = Math.max(level, 4);
-    if (/新戶/.test(text)) level = Math.max(level, 5);
-    return { label: DIFFICULTY_LABELS[level], level };
+    if (conditionalBoost) level = Math.max(level, DIFF['需達標']);
+    if (/登錄|搶|名額/.test(text)) level = Math.max(level, DIFF['需登錄']);
+    if (/刷滿|達標|門檻|資產|任務|訂閱/.test(text)) level = Math.max(level, DIFF['需達標']);
+    if (/新戶/.test(text)) level = Math.max(level, DIFF['限新戶']);
+    return withFloor(level);
   }
 
   function ruleMatches(rule, q) {
@@ -430,7 +444,8 @@
         expired, expiredNote, baseExpired,
         difficulty: '無腦刷', difficultyLevel: 0, verifiedAt,
         fxFee: 0, fxFeeRate: 0, netReward: 0, payment: query.payment || '',
-        zeroReward: true, zeroRewardNote: zeroNote
+        zeroReward: true, zeroRewardNote: zeroNote,
+        prerequisite: null, prerequisiteState: null, conditionalEstimate: false
       };
     }
     const matches = (card.rules || []).filter((r) => ruleMatches(r, query));
@@ -479,6 +494,7 @@
         otherOffers: otherOffersOf(card, query),
         reward: 0, rawReward: 0, capped: false, expiry: card.benefitExpiry,
         expired, expiredNote, baseExpired, difficulty: '無腦刷', difficultyLevel: 0, verifiedAt,
+        prerequisite: null, prerequisiteState: null, conditionalEstimate: false,
         fxFee: 0, fxFeeRate: 0, netReward: 0, payment: query.payment || ''
       };
     }
@@ -493,7 +509,16 @@
       const upCounted = upsideCounted(rule, query);
       const fxFeeRate = fxFeeRateOf(card, rule, query);
       const fxFee = Math.round((query.amount || 0) * fxFeeRate / 100);
-      const diff = difficultyOf(rule, query);
+      // 資格前提（綁定/自扣/等級）：資格未知時金額照列參與排名，但標示條件估算，
+      // failText 須顯示在金額旁並寫入適用條件，不得只藏在卡片備註（如 foodpanda 基本1%
+      // 亦須綁定有效 pandapay，否則 0 點）。日後使用者填資格時以 prerequisite.id/state 判定。
+      const prereq = prerequisiteOf(card, rule);
+      const diff = difficultyOf(prereq && !rule.prerequisite
+        ? Object.assign({}, rule, { prerequisite: prereq }) : rule, query);
+      const baseConditions = (cpPotential ? (rule.conditions || '') : stripCouponText(rule.conditions)) +
+        (addonRemoved ? '（權益已到期，加碼未計入預估，僅以基本回饋 ' + rule.rate + '% 估算）' : '');
+      const conditionsText = prereq && prereq.failText && !baseConditions.includes(prereq.failText)
+        ? prereq.failText + '；' + baseConditions : baseConditions;
       // 固定金額現折券（fixedReward）不是百分比：不得把現折換算成加碼趴數併入 rate，
       // rate 只反映點數/現金回饋率；含現折的實際比例另以 effectiveRate（約）呈現。
       const cpFixed = !!(rule.coupon && rule.coupon.fixedReward != null);
@@ -515,8 +540,11 @@
         capRows: capInfo(rule, { rawReward: est.raw, coupon: cpPotential ? rule.coupon : null }),
         // 已用完：適用條件不再提領券（避免誤以為可領），但保留卡片提醒中的額滿公告與預估對齊
         // 權益到期且加碼已移除：條件文字後註明僅以基本回饋估算，避免舊加碼條款誤導
-        conditionsText: (cpPotential ? (rule.conditions || '') : stripCouponText(rule.conditions)) +
-          (addonRemoved ? '（權益已到期，加碼未計入預估，僅以基本回饋 ' + rule.rate + '% 估算）' : ''),
+        // 資格前提 failText 置於適用條件最前（上方 conditionsText 已處理）
+        conditionsText,
+        prerequisite: prereq,
+        prerequisiteState: prereq ? (prereq.state || 'unknown') : null,
+        conditionalEstimate: !!prereq,
         noteText: cpState === 'inactive' ? stripCouponText(card.note) : (card.note || ''),
         otherOffers: otherOffersOf(card, query),
         reward: est.reward, rawReward: est.raw,
@@ -777,7 +805,7 @@
     return { ids, invalid };
   }
 
-  const api = { guessCategory, guessPayment, isMobilePayment, paymentMatches, MOBILE_PAYMENTS, ruleMatches, estimate, bestForCard, sortResults, rankCards, daysUntil, expiringCards, searchLounge, searchTransfer, difficultyOf, couponActive, couponApplicable, couponStateOf, norm, capInfo, otherOffersOf, stripCouponText, quickQuery, DIFFICULTY_LABELS, portfolioAnalysis, encodeOwned, decodeOwned, zeroRewardOf, todayISO, isBaseRule };
+  const api = { guessCategory, guessPayment, isMobilePayment, paymentMatches, MOBILE_PAYMENTS, ruleMatches, estimate, bestForCard, sortResults, rankCards, daysUntil, expiringCards, searchLounge, searchTransfer, difficultyOf, couponActive, couponApplicable, couponStateOf, norm, capInfo, otherOffersOf, stripCouponText, quickQuery, DIFFICULTY_LABELS, portfolioAnalysis, encodeOwned, decodeOwned, zeroRewardOf, todayISO, isBaseRule, prerequisiteOf };
   root.RewardEngine = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

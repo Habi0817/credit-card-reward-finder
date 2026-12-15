@@ -279,6 +279,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--brand);outline:none;b
 .tag.diff{border-color:transparent;font-weight:900}
 .tag.diff-easy{background:var(--good-bg);color:var(--good)}
 .tag.diff-switch{background:var(--info-bg);color:var(--info)}
+.tag.diff-bind{background:var(--bad-bg);color:var(--bad)}
 .tag.diff-coupon{background:rgba(124,58,237,.13);color:#6d28d9}
 @media (prefers-color-scheme:dark){.tag.diff-coupon{background:rgba(167,139,250,.18);color:#c4b5fd}}
 .tag.diff-amber{background:var(--warn-bg);color:var(--warn)}
@@ -407,6 +408,16 @@ input:focus,select:focus,textarea:focus{border-color:var(--brand);outline:none;b
   display:inline-block;margin-top:5px;background:var(--good-bg);color:var(--good);
   font-weight:900;font-size:.92rem;border-radius:999px;padding:3px 13px;font-variant-numeric:tabular-nums;
 }
+/* 資格前提警示：貼在回饋金額旁（條件估算），zero=未滿足歸零（紅）、tier=未滿足降級（琥珀） */
+.prereq-chip{
+  display:inline-flex;align-items:flex-start;gap:6px;margin-top:7px;max-width:min(250px,100%);
+  background:var(--warn-bg);color:var(--warn);border:1px solid color-mix(in srgb,var(--warn) 45%,transparent);
+  border-radius:12px;padding:5px 11px;font-size:.86rem;font-weight:900;line-height:1.45;text-align:left;
+  overflow-wrap:anywhere;min-width:0;
+}
+.prereq-chip .ic{width:16px;height:16px;margin-top:2px;flex:none}
+.prereq-chip span{min-width:0;overflow-wrap:anywhere}
+.prereq-chip.zero{background:var(--bad-bg);color:var(--bad);border-color:color-mix(in srgb,var(--bad) 45%,transparent)}
 .switch-note{
   display:flex;gap:10px;align-items:flex-start;margin-top:15px;
   background:var(--warn-bg);border:1px solid color-mix(in srgb,var(--warn) 32%,transparent);
@@ -845,6 +856,8 @@ input:focus,select:focus,textarea:focus{border-color:var(--brand);outline:none;b
   .reward-label{flex:1 1 100%}
   .reward-big{max-width:100%}
   .rate-pill{margin-top:0;max-width:100%;min-width:0;overflow-wrap:anywhere}
+  /* 前提 chip 在窄版占滿金額列下方整列，不擠卡名欄（卡名已在上一列滿寬） */
+  .prereq-chip{flex:1 1 100%;max-width:100%;margin-top:2px}
   /* 最推薦緞帶在窄版會壓到滿寬卡名第一行，卡片頂部多留空間 */
   .card-item.best{padding-top:27px}
   .cond-row{grid-template-columns:6.2em minmax(0,1fr)}

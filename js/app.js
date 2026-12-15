@@ -19,8 +19,8 @@
   /* ---------- 資料日期／難度／到期／年費（新引擎欄位，缺欄位時 fallback） ---------- */
   const dataDate = () => DATA.verifiedAt || DATA.lastUpdated || '';
   const cardVerifiedAt = (c, r) => (r && r.verifiedAt) || (c && c.verifiedAt) || DATA.verifiedAt || DATA.lastUpdated || '';
-  const DIFF_LEVEL = { '無腦刷': 0, '需切換': 1, '需領券': 2, '需登錄': 3, '需達標': 4, '限新戶': 5 };
-  const DIFF_CLASS = { '無腦刷': 'diff-easy', '需切換': 'diff-switch', '需領券': 'diff-coupon', '需登錄': 'diff-amber', '需達標': 'diff-amber', '限新戶': 'diff-new' };
+  const DIFF_LEVEL = { '無腦刷': 0, '需切換': 1, '需綁定': 2, '需領券': 3, '需登錄': 4, '需達標': 5, '限新戶': 6 };
+  const DIFF_CLASS = { '無腦刷': 'diff-easy', '需切換': 'diff-switch', '需綁定': 'diff-bind', '需領券': 'diff-coupon', '需登錄': 'diff-amber', '需達標': 'diff-amber', '限新戶': 'diff-new' };
   function difficultyOf(r) {
     if (r && r.difficulty) return r.difficulty;
     const rule = (r && r.rule) || {};
@@ -31,6 +31,7 @@
     if (/達標|任務|門檻|刷滿|消費滿|資產/.test(text)) return '需達標';
     if (/登錄/.test(text)) return '需登錄';
     if (couponOn || /領券|優惠券|加碼券/.test(text)) return '需領券';
+    if ((r && r.prerequisite) || rule.prerequisite) return '需綁定';
     if (rule.plan && rule.plan !== '一般消費') return '需切換';
     return '無腦刷';
   }
@@ -357,6 +358,15 @@
     const exhaustedNote = !exhaustedCoupon ? ''
       : fixedExhausted ? `<div class="coupon-note exhausted-note">${ic('ticket')}<span><strong>現折券已用完：${esc(fixedExhausted.name || 'App優惠券')}</strong>（${fixedExhausted.thresholdAmount ? `單筆滿 ${money(fixedExhausted.thresholdAmount)} ` : ''}現折 ${money(r.exhaustedCouponReward)}；${esc(fixedExhausted.statusNote || '券已用完')}，未計入預估與排名）${fixedExhausted.validity ? `<br>效期：${esc(fixedExhausted.validity)}` : ''}${fixedExhausted.note ? `<br>${esc(fixedExhausted.note)}` : ''}</span></div>`
       : `<div class="coupon-note exhausted-note">${ic('ticket')}<span><strong>加碼券已用完：${esc(exhaustedCoupon.name || 'App優惠券')} +${exhaustedCoupon.boost}%</strong>（${esc(exhaustedCoupon.statusNote || '券已用完')}，未計入預估與排名）${exhaustedCoupon.validity ? `<br>效期：${esc(exhaustedCoupon.validity)}` : ''}${exhaustedCoupon.note ? `<br>${esc(exhaustedCoupon.note)}` : ''}</span></div>`;
+    // 資格前提（綁定/自扣/等級）：資格未知為條件估算，警示 chip 直接放在回饋金額旁，
+    // 不用展開備註就能判斷（如 foodpanda 須綁定有效 pandapay，否則 0 點，基本1%亦然）
+    const prereq = (!expired && !r.zeroReward)
+      ? (r.prerequisite || rule.prerequisite || c.prerequisite || null) : null;
+    const prereqChip = prereq
+      ? `<span class="prereq-chip${prereq.kind === 'zero' ? ' zero' : ''}" role="note">${ic('alert')}<span>${esc(prereq.failText || prereq.label || '')}</span></span>` : '';
+    const rewardLabel = prereq
+      ? (overseas ? '條件估算淨回饋（扣手續費）' : '條件估算回饋')
+      : (overseas ? '淨回饋（扣手續費）' : '預估回饋');
     return `<article class="card-item ${isBest ? 'best' : ''} ${expired ? 'expired' : ''}" style="animation-delay:${Math.min(idx * 60, 360)}ms">
       ${isBest ? `<span class="best-ribbon">${ic('trophy')}最推薦</span>` : ''}
       <div class="result-head">
@@ -372,9 +382,10 @@
           </div>
         </div>
         <div class="reward-box">
-          <div class="reward-label">${overseas ? '淨回饋（扣手續費）' : '預估回饋'}</div>
+          <div class="reward-label">${rewardLabel}</div>
           <div class="reward-big">${money(headline)}</div>
           <span class="rate-pill">${esc(ratePill)}</span>
+          ${prereqChip}
         </div>
       </div>
       ${needSwitch ? `<div class="switch-note">${ic('swap')}<span>刷之前要先切換至「${esc(rule.plan)}」方案（或符合該方案條件）</span></div>` : ''}
