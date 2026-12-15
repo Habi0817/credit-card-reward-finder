@@ -21,7 +21,17 @@
   function containsEither(text, key) {
     return !!text && !!key && (text.includes(key) || (key.includes(text) && key.length - text.length <= 1));
   }
-  function todayISO() { return new Date().toISOString().slice(0, 10); }
+  // 預設日期一律用台灣日期（Asia/Taipei）：toISOString 是 UTC，台灣跨年 00:15 仍會回傳前一年 12/31，
+  // 會讓快查沿用舊權益日期。now 可注入 Date/時間戳/ISO 字串供測試模擬時鐘。
+  function todayISO(now) {
+    const d = now == null ? new Date() : new Date(now);
+    try {
+      return new Intl.DateTimeFormat('en-CA',
+        { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+    } catch (e) {
+      return d.toISOString().slice(0, 10);
+    }
+  }
 
   // 行動支付清單（實體刷卡以外皆屬之）：rule.payments 含 '行動支付' 表示任一行動支付皆適用。
   const MOBILE_PAYMENTS = ['LINE Pay','街口支付','全支付','icash Pay','iPASS MONEY','悠遊付','台灣Pay','Pi拍錢包','全盈+PAY','橘子支付','歐付寶','Apple Pay','Google Pay','Samsung Pay','Garmin Pay','台新Pay','玉山Wallet','王品瘋Pay','PX Pay','FamiPay','OPEN錢包','HiPay','中油Pay','PayPay','Alipay支付寶','WeChat Pay微信支付'];
@@ -238,8 +248,9 @@
         text: fmtMoney(r.capPerTxn) + (o.rawReward != null && o.rawReward > r.capPerTxn ? '（本次金額已達上限）' : '') });
     }
     if (r.baseRate != null && r.addonRate != null) {
-      rows.push({ key: 'base', label: '基本回饋', state: 'unlimited',
-        text: r.baseRate + '%（無上限，加碼 ' + r.addonRate + '% 另依上方上限）' });
+      // 基本回饋是否無上限只在查證標示 baseUnlimited 時才宣稱，其餘只說明分段與加碼上限
+      rows.push({ key: 'base', label: '基本回饋', state: r.baseUnlimited ? 'unlimited' : 'capped',
+        text: r.baseRate + '%（' + (r.baseUnlimited ? '無上限，' : '') + '加碼 ' + r.addonRate + '% 另依上方上限）' });
     }
     if (o.coupon) {
       if (o.coupon.fixedReward != null) {
@@ -305,12 +316,16 @@
     const raw = amt * (rule.rate || 0) / 100;
     let baseReward, cappedFlag;
     if (rule.baseRate != null && rule.addonRate != null) {
-      // 基本回饋無上限、加碼部分才有上限（如 DAWAY 基本0.5%無上限＋加碼1.5%上限300點）：
-      // 兩段分開計算，不得把總回饋封頂在加碼上限。
+      // 基本回饋與加碼分段：上限只套加碼部分（如 DAWAY 基本0.5%無上限＋加碼1.5%上限300點、
+      // foodpanda 基本1%無上限＋加碼4%每月上限200），不得把總回饋封頂在加碼上限。
+      // roundTotal:true 時依合計金額四捨五入一次（如 foodpanda 條款「四捨五入至整數」：
+      // NT$288×5%=14.4→14，分段各捨會變 3+12=15）；未標示者維持分段捨入（DAWAY 既有驗證數字）。
       const addonCap = rule.addonCap != null ? rule.addonCap : rule.cap;
       const addonRaw = amt * rule.addonRate / 100;
-      baseReward = roundReward(amt * rule.baseRate / 100, rule.rounding) +
-        roundReward(addonCap == null ? addonRaw : Math.min(addonRaw, addonCap), rule.rounding);
+      const addonAmt = addonCap == null ? addonRaw : Math.min(addonRaw, addonCap);
+      baseReward = rule.roundTotal
+        ? roundReward(amt * rule.baseRate / 100 + addonAmt, rule.rounding)
+        : roundReward(amt * rule.baseRate / 100, rule.rounding) + roundReward(addonAmt, rule.rounding);
       cappedFlag = addonCap != null && addonRaw > addonCap;
     } else {
       const capped = rule.cap == null ? raw : Math.min(raw, rule.cap);
@@ -373,6 +388,15 @@
     return z.note || (query.payment + ' 不列入回饋計算');
   }
 
+  // 一般消費基本規則：類別不限、無商家/付款方式/金額門檻限制。權益到期後加碼移出預估，
+  // 只保留基本規則（或分段規則的基本部分）估算並標示待確認，不得沿用舊加碼趴數排名。
+  function isBaseRule(rule) {
+    const cats = (rule && rule.categories) || [];
+    return cats.includes('*') && !rule.merchantOnly &&
+      !(rule.merchants && rule.merchants.length) &&
+      !(rule.payments && rule.payments.length) && !rule.minAmount;
+  }
+
   // 為一張卡挑出此情境最佳規則（以扣除海外手續費後的 netReward 為準，國內等同 reward）。
   // data 為選填（提供 verifiedAt / lastUpdated 後備值），舊呼叫 bestForCard(card, q) 仍可用。
   function bestForCard(card, q, data) {
@@ -395,15 +419,60 @@
         conditionsText: zeroNote, noteText: card.note || '',
         otherOffers: otherOffersOf(card, query),
         reward: 0, rawReward: 0, capped: false, expiry: card.benefitExpiry,
-        expired, difficulty: '無腦刷', difficultyLevel: 0, verifiedAt,
+        expired, expiredNote: expired
+          ? '權益已到期（' + card.benefitExpiry + '），新權益待確認，加碼未計入預估' : null,
+        difficulty: '無腦刷', difficultyLevel: 0, verifiedAt,
         fxFee: 0, fxFeeRate: 0, netReward: 0, payment: query.payment || '',
         zeroReward: true, zeroRewardNote: zeroNote
       };
     }
     const matches = (card.rules || []).filter((r) => ruleMatches(r, query));
     if (!matches.length) return null;
-    let best = null;
+    // 查詢日期晚於 benefitExpiry 且新權益未確認續辦：已到期加碼移出預估與排名。
+    // 分段規則只留基本部分；指定通路/方案加碼規則整條排除、退回一般消費基本規則；
+    // 規則自身 validUntil 晚於卡片到期日且仍在效期內者視為已公告續辦，不受影響。
+    // 無任何存續基本規則時回傳 0 並標示待確認（卡片仍顯示，不沿用舊趴數）。
+    const expiredNote = expired
+      ? '權益已到期（' + card.benefitExpiry + '），新權益待確認，加碼未計入預估' : null;
+    let expiredAddonRemoved = false;
+    const candidates = [];
     for (const rule of matches) {
+      if (!expired || (rule.validUntil && rule.validUntil > card.benefitExpiry && refDate <= rule.validUntil)) {
+        candidates.push({ rule, addonRemoved: false });
+      } else if (rule.baseRate != null && rule.addonRate != null) {
+        expiredAddonRemoved = true;
+        const surviving = Object.assign({}, rule, {
+          rate: rule.baseRate, cap: null, capIsAddon: false,
+          capUnlimited: !!rule.baseUnlimited, coupon: null, conditionalUpside: null
+        });
+        delete surviving.baseRate; delete surviving.addonRate; delete surviving.addonCap;
+        delete surviving.capYearly; delete surviving.capPerTxn;
+        candidates.push({ rule: surviving, addonRemoved: true });
+      } else if (isBaseRule(rule)) {
+        candidates.push({ rule: Object.assign({}, rule, { conditionalUpside: null }), addonRemoved: false });
+      } else {
+        expiredAddonRemoved = true;
+      }
+    }
+    if (!candidates.length) {
+      return {
+        card, rule: { plan: '權益待確認', rate: 0, cap: null, conditions: expiredNote },
+        rate: 0, baseRate: 0, potentialRate: 0, effectiveRate: 0,
+        coupon: null, couponReward: 0, couponFixed: false, baseReward: 0, couponState: 'inactive',
+        conditionalCoupon: null, conditionalCouponReward: 0,
+        exhaustedCoupon: null, exhaustedCouponReward: 0,
+        conditionalUpside: null, conditionalUpsideReward: 0,
+        cap: null, capUnlimited: false, capYearly: null,
+        capRows: [{ key: 'expired', label: '回饋', state: 'unknown', text: '待確認（權益已到期）' }],
+        conditionsText: expiredNote, noteText: card.note || '',
+        otherOffers: otherOffersOf(card, query),
+        reward: 0, rawReward: 0, capped: false, expiry: card.benefitExpiry,
+        expired, expiredNote, difficulty: '無腦刷', difficultyLevel: 0, verifiedAt,
+        fxFee: 0, fxFeeRate: 0, netReward: 0, payment: query.payment || ''
+      };
+    }
+    let best = null;
+    for (const { rule, addonRemoved } of candidates) {
       const est = estimate(rule, query.amount, query);
       const cpState = couponStateOf(rule, query);
       const cpOn = cpState === 'active';
@@ -434,12 +503,15 @@
         cap: rule.cap, capUnlimited: !!rule.capUnlimited, capYearly: rule.capYearly != null ? rule.capYearly : null,
         capRows: capInfo(rule, { rawReward: est.raw, coupon: cpPotential ? rule.coupon : null }),
         // 已用完：適用條件不再提領券（避免誤以為可領），但保留卡片提醒中的額滿公告與預估對齊
-        conditionsText: cpPotential ? (rule.conditions || '') : stripCouponText(rule.conditions),
+        // 權益到期且加碼已移除：條件文字後註明僅以基本回饋估算，避免舊加碼條款誤導
+        conditionsText: (cpPotential ? (rule.conditions || '') : stripCouponText(rule.conditions)) +
+          (addonRemoved ? '（權益已到期，加碼未計入預估，僅以基本回饋 ' + rule.rate + '% 估算）' : ''),
         noteText: cpState === 'inactive' ? stripCouponText(card.note) : (card.note || ''),
         otherOffers: otherOffersOf(card, query),
         reward: est.reward, rawReward: est.raw,
         capped: est.capped, expiry: card.benefitExpiry,
-        expired, difficulty: diff.label, difficultyLevel: diff.level, verifiedAt,
+        expired, expiredNote: expired ? expiredNote : null,
+        difficulty: diff.label, difficultyLevel: diff.level, verifiedAt,
         fxFee, fxFeeRate, netReward: est.reward - fxFee, payment: query.payment || ''
       };
       if (!best || cand.netReward > best.netReward ||
@@ -694,7 +766,7 @@
     return { ids, invalid };
   }
 
-  const api = { guessCategory, guessPayment, isMobilePayment, paymentMatches, MOBILE_PAYMENTS, ruleMatches, estimate, bestForCard, sortResults, rankCards, daysUntil, expiringCards, searchLounge, searchTransfer, difficultyOf, couponActive, couponApplicable, couponStateOf, norm, capInfo, otherOffersOf, stripCouponText, quickQuery, DIFFICULTY_LABELS, portfolioAnalysis, encodeOwned, decodeOwned, zeroRewardOf };
+  const api = { guessCategory, guessPayment, isMobilePayment, paymentMatches, MOBILE_PAYMENTS, ruleMatches, estimate, bestForCard, sortResults, rankCards, daysUntil, expiringCards, searchLounge, searchTransfer, difficultyOf, couponActive, couponApplicable, couponStateOf, norm, capInfo, otherOffersOf, stripCouponText, quickQuery, DIFFICULTY_LABELS, portfolioAnalysis, encodeOwned, decodeOwned, zeroRewardOf, todayISO, isBaseRule };
   root.RewardEngine = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

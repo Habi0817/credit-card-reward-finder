@@ -8,7 +8,10 @@
   }
   const LS_OWNED = 'ccFinder.owned.v1', LS_QUERY = 'ccFinder.query.v1';
   const app = document.getElementById('app');
-  const today = () => new Date().toISOString().slice(0, 10);
+  // 預設日期用台灣日期（Asia/Taipei），不用 UTC：台灣跨年 00:15 時 UTC 仍是前一年 12/31，
+  // 會讓快查/表單沿用舊權益日期。引擎 todayISO 已處理，舊引擎時本機 fallback。
+  const today = () => (E.todayISO ? E.todayISO()
+    : new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()));
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const money = (n) => 'NT$' + Number(n || 0).toLocaleString('zh-Hant-TW');
   const ic = (name, cls) => `<svg class="ic ${cls || ''}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
@@ -138,11 +141,20 @@
     const el = document.getElementById('ownedCountText');
     if (el) el.textContent = `（${getOwned().length}）`;
   }
+  // 已儲存查詢還原：關鍵字/類別/付款/國家等欄位保留，但日期只在「儲存當天」還原
+  // （使用者當天在完整表單明確選的日期不被洗掉）；跨日（或舊版無 _savedOn）一律回到台灣今日，
+  // 避免跨年後沿用 12/31 舊權益日期。分享連結日期走 queryFromParams，不受此影響。
   function getQuery() {
-    try { return Object.assign(defaultQuery(), JSON.parse(localStorage.getItem(LS_QUERY) || '{}')); } catch { return defaultQuery(); }
+    try {
+      const saved = JSON.parse(localStorage.getItem(LS_QUERY) || '{}');
+      const q = Object.assign(defaultQuery(), saved);
+      if (saved._savedOn !== today()) q.date = today();
+      delete q._savedOn;
+      return q;
+    } catch { return defaultQuery(); }
   }
   function defaultQuery() { return { keyword:'', category:'一般消費', payment:'實體刷卡', amount:1000, country:'TW', currency:'TWD', date:today() }; }
-  function saveQuery(q) { localStorage.setItem(LS_QUERY, JSON.stringify(q)); }
+  function saveQuery(q) { localStorage.setItem(LS_QUERY, JSON.stringify(Object.assign({}, q, { _savedOn: today() }))); }
 
   /* Toast 小提示 */
   let toastTimer = null;
@@ -298,7 +310,7 @@
   function resultCard(r, idx, isBest, q, opts) {
     opts = opts || {};
     const c = r.card, rule = r.rule || {};
-    const needSwitch = !r.zeroReward && rule.plan && !['一般消費'].includes(rule.plan);
+    const needSwitch = !r.zeroReward && !isExpired(r, q) && rule.plan && !['一般消費'].includes(rule.plan);
     const expired = isExpired(r, q);
     const diff = difficultyOf(r);
     const overseas = !!(q && q.country && q.country !== 'TW');
@@ -327,7 +339,12 @@
       : fixedConditional ? `點數回饋 ${r.rate}%（單筆滿 ${money(fixedConditional.thresholdAmount || 0)} 領券現折 ${money(r.conditionalCouponReward)}）`
       : unconfirmedCoupon ? `回饋率 ${r.rate}%（有可用券時最高 ${r.potentialRate}%）`
       : (r.conditionalCoupon || r.conditionalUpside) ? `回饋率 ${r.rate}%（達標後最高 ${r.potentialRate}%）`
+      : expired ? `回饋率 ${r.rate}%（加碼已到期，未計入）`
       : `回饋率 ${r.rate}%`;
+    // 權益到期：加碼已移出預估與排名，只以存續基本回饋估算（或待確認），明確標示不沿用舊趴數
+    const expiredNoteHtml = expired
+      ? `<div class="coupon-note exhausted-note">${ic('clock')}<span><strong>${esc(r.expiredNote || '權益已到期，新權益待確認，加碼未計入預估')}</strong>；預估僅計存續基本回饋，排名亦同，請查銀行新權益公告。</span></div>`
+      : '';
     const couponNote = !r.coupon ? ''
       : fixedCoupon ? `<div class="coupon-note">${ic('ticket')}<span><strong>領券現折：${esc(fixedCoupon.name || 'App優惠券')} 現折 ${money(r.couponReward)}</strong>（固定金額，非百分比；點數回饋另計 ${money(r.baseReward)}）<br>領取：${esc(fixedCoupon.claim || '於銀行App領取優惠券')}${fixedCoupon.validity ? `<br>效期：${esc(fixedCoupon.validity)}` : ''}${fixedCoupon.note ? `<br>${esc(fixedCoupon.note)}` : ''}</span></div>`
       : `<div class="coupon-note">${ic('ticket')}<span><strong>領券加碼：${esc(r.coupon.name || 'App優惠券')} +${r.coupon.boost}%</strong>（本次加碼 ${money(r.couponReward)}）<br>領取：${esc(r.coupon.claim || '於銀行App領取優惠券')}${r.coupon.validity ? `<br>效期：${esc(r.coupon.validity)}` : ''}${r.coupon.note ? `<br>${esc(r.coupon.note)}` : ''}</span></div>`;
@@ -360,6 +377,7 @@
         </div>
       </div>
       ${needSwitch ? `<div class="switch-note">${ic('swap')}<span>刷之前要先切換至「${esc(rule.plan)}」方案（或符合該方案條件）</span></div>` : ''}
+      ${expiredNoteHtml}
       ${couponNote}
       ${conditionalNote}
       ${exhaustedNote}

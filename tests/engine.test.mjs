@@ -36,10 +36,11 @@ test('未登錄時 owned 為空、仍有推薦', () => {
   assert.ok(res.recommended.length > 0 && res.recommended.length <= 7);
 });
 
-test('回饋上限封頂', () => {
+test('回饋上限封頂（上限只套加碼，基本不封頂）', () => {
+  // U Bear 網路消費：基本1%＋加碼2%（加碼每期上限150）；NT$10,000 → 100＋150=250，不得總封頂150
   const res = E.rankCards(DATA, ['esun-ubear'],
     { keyword: '', category: '網購', amount: 10000, payment: '實體刷卡', country: 'TW', date: '2026-12-13' });
-  assert.equal(res.owned[0].reward, 150);
+  assert.equal(res.owned[0].reward, 250);
   assert.equal(res.owned[0].capped, true);
 });
 
@@ -760,4 +761,88 @@ test('券狀態：已用完不計入預估與排名，未確認條件式顯示',
   assert.ok(pct.exhaustedCoupon);
   assert.equal(pct.exhaustedCouponReward, 300);
   assert.notEqual(pct.difficulty, '需領券');
+});
+
+test('foodpanda聯名卡：未滿288享2%、滿288享5%、加碼上限只套加碼', () => {
+  // 中信官方條款：滿288最高5%、未滿288最高2%，皆含基本1%無上限；加碼4%/1%每戶每月合計上限200，
+  // 全行總上限250萬；四捨五入至整數；前提已綁定有效pandapay、加碼額度未用完且活動未額滿。
+  const q = (amount, date, keyword) => ({ keyword: keyword || 'foodpanda', category: '外送',
+    payment: '實體刷卡', amount, country: 'TW', currency: 'TWD', date: date || '2026-12-15' });
+  const owned = (amount, date, keyword) =>
+    E.rankCards(DATA, ['ctbc-foodpanda'], q(amount, date, keyword)).owned[0];
+  assert.equal(owned(287).reward, 6);   // 2%：287×2%=5.74→6（舊版只算一般1%→3）
+  assert.equal(owned(287).rate, 2);
+  assert.equal(owned(288, '2026-12-31').reward, 14); // 5%：14.4→14（分段各捨會變15）
+  assert.equal(owned(288).rate, 5);
+  assert.equal(owned(5000).reward, 250); // 基本1%50＋加碼封頂200（舊版總封頂200）
+  assert.equal(owned(5001).capped, true); // 加碼段超過200上限
+  assert.match(owned(288).conditionsText, /pandapay/);
+  assert.match(owned(288).conditionsText, /加碼額度未用完/);
+  // 熊貓外送別名命中同一規則
+  assert.equal(owned(288, '2026-12-15', '熊貓外送').reward, 14);
+  // capRows 分列：每月加碼上限200＋基本1%無上限
+  const rows = owned(5000).capRows;
+  assert.equal(rows.find((r) => r.key === 'period').label, '每月加碼上限');
+  assert.match(rows.find((r) => r.key === 'base').text, /1%（無上限/);
+});
+
+test('跨年舊權益：到期加碼移出預估與排名，只留存續基本回饋', () => {
+  const q = (amount, date) => ({ keyword: 'foodpanda', category: '外送', payment: '實體刷卡',
+    amount, country: 'TW', currency: 'TWD', date });
+  // 12/31 仍享舊權益 5%
+  const before = E.rankCards(DATA, ['ctbc-foodpanda'], q(288, '2026-12-31')).owned[0];
+  assert.equal(before.reward, 14);
+  assert.equal(before.expired, false);
+  assert.equal(before.expiredNote, null);
+  // 2027/1/1：5% 加碼不進預估/潛在回饋，只剩基本1%（288→3、5000→50）
+  const after = E.rankCards(DATA, ['ctbc-foodpanda'], q(288, '2027-01-01')).owned[0];
+  assert.equal(after.expired, true);
+  assert.equal(after.rate, 1);
+  assert.equal(after.potentialRate, 1);
+  assert.equal(after.reward, 3);
+  assert.match(after.expiredNote, /權益已到期.*新權益待確認.*未計入預估/);
+  assert.match(after.conditionsText, /僅以基本回饋 1% 估算/);
+  assert.equal(E.rankCards(DATA, ['ctbc-foodpanda'], q(5000, '2027-01-01')).owned[0].reward, 50);
+  // 指定通路加碼（非分段）到期後退回一般消費基本規則：UniCard 餐飲 UP選4.5% → 一般1%
+  const uni = E.rankCards(DATA, ['esun-unicard'],
+    { keyword: '享鴨', category: '餐飲', payment: '實體刷卡', amount: 1000, country: 'TW', date: '2027-01-01' }).owned[0];
+  assert.equal(uni.expired, true);
+  assert.equal(uni.rate, 1);
+  assert.equal(uni.reward, 10);
+  assert.equal(uni.coupon, null);
+  assert.equal(uni.conditionalCoupon, null);
+  // 已公告續辦（benefitExpiry 在2027年）不受影響：聯邦LINE Bank聯名卡至2027/7/31
+  const lineBank = E.rankCards(DATA, ['ubot-line-bank'],
+    { keyword: 'Netflix', category: '影音訂閱', payment: '實體刷卡', amount: 1000, country: 'TW', date: '2027-01-01' }).owned[0];
+  assert.equal(lineBank.expired, false);
+  assert.equal(lineBank.rate, 4);
+  // 無存續基本規則的合成卡：到期後估0並標待確認，不沿用舊趴數、不消失
+  const onlyAddon = fixtureCard('only-addon',
+    [rule({ plan: '指定通路', rate: 9, categories: ['餐飲'], merchants: ['享鴨'], merchantOnly: true })],
+    { benefitExpiry: '2026-12-31' });
+  const zero = E.bestForCard(onlyAddon,
+    { keyword: '享鴨', category: '餐飲', payment: '實體刷卡', amount: 1000, country: 'TW', date: '2027-01-01' });
+  assert.equal(zero.reward, 0);
+  assert.equal(zero.rate, 0);
+  assert.equal(zero.expired, true);
+  assert.match(zero.expiredNote, /待確認/);
+  // 規則自身 validUntil 晚於卡片到期日且仍在效期：視為已公告續辦，不移除加碼
+  const continued = fixtureCard('continued',
+    [rule({ plan: '指定通路', rate: 9, categories: ['餐飲'], merchants: ['享鴨'], merchantOnly: true, validUntil: '2027-06-30' }),
+     rule({ plan: '一般消費', rate: 1 })],
+    { benefitExpiry: '2026-12-31' });
+  const cont = E.bestForCard(continued,
+    { keyword: '享鴨', category: '餐飲', payment: '實體刷卡', amount: 1000, country: 'TW', date: '2027-01-01' });
+  assert.equal(cont.rate, 9);
+  assert.equal(cont.reward, 90);
+});
+
+test('預設日期用台灣日期：跨年00:15不沿用12/31', () => {
+  // 台灣 2027-01-01 00:15 = UTC 2026-12-31 16:15；UTC 日期會誤回 2026-12-31
+  assert.equal(E.todayISO('2026-12-31T16:15:00Z'), '2027-01-01');
+  assert.equal(E.todayISO('2026-12-31T15:59:00Z'), '2026-12-31'); // 台灣 23:59
+  assert.equal(E.todayISO(new Date('2026-06-30T16:00:00Z')), '2026-07-01'); // 台灣 7/1 00:00
+  // 快速查詢未指定日期時用台灣今日（以注入 todayStr 驗證不被舊日期覆蓋）
+  assert.equal(E.quickQuery({ keyword: '蝦皮', amount: 1000 }, DATA, '2027-01-01').date, '2027-01-01');
+  assert.equal(E.quickQuery({ keyword: '蝦皮', amount: 1000 }, DATA).date, E.todayISO());
 });
