@@ -291,7 +291,7 @@
     const offers = r.otherOffers || [];
     if (!offers.length) return '';
     return `<details class="other-offers"><summary>其他優惠（本次消費不適用，${offers.length} 項）</summary>
-      <ul>${offers.map((o) => `<li><strong>${esc(o.name)}${o.fixedReward != null ? ` 現折 ${money(o.fixedReward)}` : (o.boost != null ? ` +${esc(o.boost)}%` : '')}</strong>${o.text ? `：${esc(o.text)}` : ''}${o.categories && o.categories.length ? `（限${esc(o.categories.join('、'))}）` : ''}${o.fixedReward == null && o.cap != null ? `，加碼上限 ${money(o.cap)}` : ''}${o.validity ? `，效期 ${esc(o.validity)}` : ''}${o.note ? `<br>${esc(o.note)}` : ''}${o.claim ? `<br>領取：${esc(o.claim)}` : ''}</li>`).join('')}</ul>
+      <ul>${offers.map((o) => `<li><strong>${esc(o.name)}${o.fixedReward != null ? ` 現折 ${money(o.fixedReward)}` : (o.boost != null ? ` +${esc(o.boost)}%` : '')}${o.status === 'exhausted' ? '（已用完）' : (o.status === 'unconfirmed' ? '（券狀態未確認）' : '')}</strong>${o.text ? `：${esc(o.text)}` : ''}${o.categories && o.categories.length ? `（限${esc(o.categories.join('、'))}）` : ''}${o.fixedReward == null && o.cap != null ? `，加碼上限 ${money(o.cap)}` : ''}${o.validity ? `，效期 ${esc(o.validity)}` : ''}${o.statusNote ? `<br>${esc(o.statusNote)}` : ''}${o.note ? `<br>${esc(o.note)}` : ''}${o.claim && o.status !== 'exhausted' ? `<br>領取：${esc(o.claim)}` : ''}</li>`).join('')}</ul>
     </details>`;
   }
 
@@ -313,20 +313,32 @@
     // 固定金額現折券與點數回饋分開顯示，不得標成固定百分比（如 DAWAY 滿萬現折300不是+3%）
     const fixedCoupon = r.coupon && r.coupon.fixedReward != null ? r.coupon : null;
     const fixedConditional = r.conditionalCoupon && r.conditionalCoupon.fixedReward != null ? r.conditionalCoupon : null;
+    const exhaustedCoupon = r.exhaustedCoupon || null;
+    const fixedExhausted = exhaustedCoupon && exhaustedCoupon.fixedReward != null ? exhaustedCoupon : null;
+    const unconfirmedCoupon = r.conditionalCoupon && r.conditionalCoupon.status === 'unconfirmed' ? r.conditionalCoupon : null;
     const effRate = (typeof r.effectiveRate === 'number') ? r.effectiveRate
       : ((q && q.amount) ? Math.round(r.reward / q.amount * 10000) / 100 : r.rate);
     const ratePill = r.zeroReward ? '回饋率 0%（無回饋）'
       : fixedCoupon ? `點數回饋 ${r.baseRate}%＋領券現折 ${money(r.couponReward)}（約 ${effRate}%）`
       : r.coupon ? `領券後 ${r.rate}%（原 ${r.baseRate}%＋${r.coupon.boost}%）`
+      : fixedExhausted ? `點數回饋 ${r.rate}%（現折券已用完，未計入）`
+      : exhaustedCoupon ? `回饋率 ${r.rate}%（加碼券已用完，未計入）`
+      : fixedConditional && unconfirmedCoupon ? `點數回饋 ${r.rate}%（有可用券時現折 ${money(r.conditionalCouponReward)}，未計入預估）`
       : fixedConditional ? `點數回饋 ${r.rate}%（單筆滿 ${money(fixedConditional.thresholdAmount || 0)} 領券現折 ${money(r.conditionalCouponReward)}）`
+      : unconfirmedCoupon ? `回饋率 ${r.rate}%（有可用券時最高 ${r.potentialRate}%）`
       : (r.conditionalCoupon || r.conditionalUpside) ? `回饋率 ${r.rate}%（達標後最高 ${r.potentialRate}%）`
       : `回饋率 ${r.rate}%`;
     const couponNote = !r.coupon ? ''
       : fixedCoupon ? `<div class="coupon-note">${ic('ticket')}<span><strong>領券現折：${esc(fixedCoupon.name || 'App優惠券')} 現折 ${money(r.couponReward)}</strong>（固定金額，非百分比；點數回饋另計 ${money(r.baseReward)}）<br>領取：${esc(fixedCoupon.claim || '於銀行App領取優惠券')}${fixedCoupon.validity ? `<br>效期：${esc(fixedCoupon.validity)}` : ''}${fixedCoupon.note ? `<br>${esc(fixedCoupon.note)}` : ''}</span></div>`
       : `<div class="coupon-note">${ic('ticket')}<span><strong>領券加碼：${esc(r.coupon.name || 'App優惠券')} +${r.coupon.boost}%</strong>（本次加碼 ${money(r.couponReward)}）<br>領取：${esc(r.coupon.claim || '於銀行App領取優惠券')}${r.coupon.validity ? `<br>效期：${esc(r.coupon.validity)}` : ''}${r.coupon.note ? `<br>${esc(r.coupon.note)}` : ''}</span></div>`;
     const conditionalNote = !r.conditionalCoupon ? ''
+      : fixedConditional && unconfirmedCoupon ? `<div class="coupon-note conditional-note">${ic('ticket')}<span><strong>有可用券時現折：${esc(fixedConditional.name || 'App優惠券')}</strong>（${fixedConditional.thresholdAmount ? `單筆滿 ${money(fixedConditional.thresholdAmount)} ` : ''}現折 ${money(r.conditionalCouponReward)}；券狀態未確認，未計入預估與排名）${fixedConditional.statusNote ? `<br>${esc(fixedConditional.statusNote)}` : ''}<br>領取：${esc(fixedConditional.claim || '於銀行App領取優惠券')}${fixedConditional.validity ? `<br>效期：${esc(fixedConditional.validity)}` : ''}${fixedConditional.note ? `<br>${esc(fixedConditional.note)}` : ''}</span></div>`
       : fixedConditional ? `<div class="coupon-note conditional-note">${ic('ticket')}<span><strong>滿額領券現折：${esc(fixedConditional.name || 'App優惠券')}</strong>（單筆滿 ${money(fixedConditional.thresholdAmount || 0)} 現折 ${money(r.conditionalCouponReward)}，本次未達門檻、未計入預估）<br>領取：${esc(fixedConditional.claim || '於銀行App領取優惠券')}${fixedConditional.validity ? `<br>效期：${esc(fixedConditional.validity)}` : ''}${fixedConditional.note ? `<br>${esc(fixedConditional.note)}` : ''}</span></div>`
+      : unconfirmedCoupon ? `<div class="coupon-note conditional-note">${ic('ticket')}<span><strong>有可用券時領券加碼：${esc(r.conditionalCoupon.name || 'App優惠券')} +${r.conditionalCoupon.boost}%</strong>（有可用券時加 ${money(r.conditionalCouponReward)}；券狀態未確認，未計入預估與排名）${r.conditionalCoupon.statusNote ? `<br>${esc(r.conditionalCoupon.statusNote)}` : ''}<br>領取：${esc(r.conditionalCoupon.claim || '於銀行App領取優惠券')}${r.conditionalCoupon.validity ? `<br>效期：${esc(r.conditionalCoupon.validity)}` : ''}${r.conditionalCoupon.note ? `<br>${esc(r.conditionalCoupon.note)}` : ''}</span></div>`
       : `<div class="coupon-note conditional-note">${ic('ticket')}<span><strong>達標後領券加碼：${esc(r.conditionalCoupon.name || 'App優惠券')} +${r.conditionalCoupon.boost}%</strong>（達標後加 ${money(r.conditionalCouponReward)}，未計入預估）<br>領取：${esc(r.conditionalCoupon.claim || '於銀行App領取優惠券')}${r.conditionalCoupon.validity ? `<br>效期：${esc(r.conditionalCoupon.validity)}` : ''}${r.conditionalCoupon.note ? `<br>${esc(r.conditionalCoupon.note)}` : ''}</span></div>`;
+    const exhaustedNote = !exhaustedCoupon ? ''
+      : fixedExhausted ? `<div class="coupon-note exhausted-note">${ic('ticket')}<span><strong>現折券已用完：${esc(fixedExhausted.name || 'App優惠券')}</strong>（${fixedExhausted.thresholdAmount ? `單筆滿 ${money(fixedExhausted.thresholdAmount)} ` : ''}現折 ${money(r.exhaustedCouponReward)}；${esc(fixedExhausted.statusNote || '券已用完')}，未計入預估與排名）${fixedExhausted.validity ? `<br>效期：${esc(fixedExhausted.validity)}` : ''}${fixedExhausted.note ? `<br>${esc(fixedExhausted.note)}` : ''}</span></div>`
+      : `<div class="coupon-note exhausted-note">${ic('ticket')}<span><strong>加碼券已用完：${esc(exhaustedCoupon.name || 'App優惠券')} +${exhaustedCoupon.boost}%</strong>（${esc(exhaustedCoupon.statusNote || '券已用完')}，未計入預估與排名）${exhaustedCoupon.validity ? `<br>效期：${esc(exhaustedCoupon.validity)}` : ''}${exhaustedCoupon.note ? `<br>${esc(exhaustedCoupon.note)}` : ''}</span></div>`;
     return `<article class="card-item ${isBest ? 'best' : ''} ${expired ? 'expired' : ''}" style="animation-delay:${Math.min(idx * 60, 360)}ms">
       ${isBest ? `<span class="best-ribbon">${ic('trophy')}最推薦</span>` : ''}
       <div class="result-head">
@@ -350,6 +362,7 @@
       ${needSwitch ? `<div class="switch-note">${ic('swap')}<span>刷之前要先切換至「${esc(rule.plan)}」方案（或符合該方案條件）</span></div>` : ''}
       ${couponNote}
       ${conditionalNote}
+      ${exhaustedNote}
       ${r.conditionalUpside ? `<div class="coupon-note conditional-note">${ic('ticket')}<span><strong>達標後加碼 +${r.conditionalUpside.boost}%</strong>（${esc(r.conditionalUpside.label || '達標後')}加 ${money(r.conditionalUpsideReward)}，未計入預估）${r.conditionalUpside.note ? `<br>${esc(r.conditionalUpside.note)}` : ''}</span></div>` : ''}
       <dl class="cond">
         ${showFx ? `<div class="cond-row"><dt>回饋</dt><dd>${money(r.reward)}</dd></div>

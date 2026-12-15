@@ -549,12 +549,12 @@ test('資格判定：Richart LINE Pay券幣別、逐筆捨去、Chill刷排除�
 });
 
 test('條件式加碼泛化：DAWAY滿額券單筆門檻、CUBE券、保費新戶券不預先計入', () => {
-  // DAWAY 單筆滿10,000為查詢已知條件，計入現折300；外送平台排除
+  // DAWAY 單筆滿10,000為查詢已知條件，計入現折300；外送平台排除（11月查詢，12月券已用完另見專測）
   const daway = E.rankCards(DATA, ['sinopac-daway'],
-    { keyword: '', category: '一般消費', payment: 'LINE Pay', amount: 10000, country: 'TW', date: '2026-12-14' });
+    { keyword: '', category: '一般消費', payment: 'LINE Pay', amount: 10000, country: 'TW', date: '2026-11-15' });
   assert.equal(daway.owned[0].couponReward, 300);
   const dawayFood = E.rankCards(DATA, ['sinopac-daway'],
-    { keyword: 'foodpanda', category: '外送', payment: 'LINE Pay', amount: 10000, country: 'TW', date: '2026-12-14' });
+    { keyword: 'foodpanda', category: '外送', payment: 'LINE Pay', amount: 10000, country: 'TW', date: '2026-11-15' });
   assert.equal(dawayFood.owned[0].couponReward, 0);
   // 保費新戶資格未知：+6%只條件式顯示，不進預估
   const premium = E.rankCards(DATA, ['taishin-richart'],
@@ -636,8 +636,9 @@ test('全額排除：蝦皮站內第三方支付回饋為0，站外與直接刷�
   assert.equal(outsideLine.owned[0].reward, 5);
 });
 
-test('DAWAY固定現折：9999/10000/20000分開顯示點數與現折，不標固定百分比', () => {
-  const base = { keyword: '', category: '一般消費', payment: 'LINE Pay', country: 'TW', currency: 'TWD', date: '2026-12-15' };
+test('DAWAY固定現折（券可領時）：9999/10000/20000分開顯示點數與現折，不標固定百分比', () => {
+  // 11月查詢：12月券已公告用完（statusFrom 2026-12-01），可領情境以11月驗證
+  const base = { keyword: '', category: '一般消費', payment: 'LINE Pay', country: 'TW', currency: 'TWD', date: '2026-11-15' };
   // NT$9,999：未滿萬無現折，只條件式提示；點數 基本0.5%≈50＋加碼1.5%≈150＝200
   const under = E.rankCards(DATA, ['sinopac-daway'], { ...base, amount: 9999 });
   assert.equal(under.owned[0].coupon, null);
@@ -678,10 +679,85 @@ test('DAWAY固定現折：9999/10000/20000分開顯示點數與現折，不標�
   assert.match(rows, /領券現折:NT\$300（單筆固定金額，非百分比）/);
   // 外送平台排除現折：券移其他優惠且以固定金額呈現，不帶百分比
   const food = E.rankCards(DATA, ['sinopac-daway'],
-    { keyword: 'foodpanda', category: '外送', payment: 'LINE Pay', amount: 10000, country: 'TW', date: '2026-12-15' });
+    { keyword: 'foodpanda', category: '外送', payment: 'LINE Pay', amount: 10000, country: 'TW', date: '2026-11-15' });
   assert.equal(food.owned[0].couponReward, 0);
   const offer = food.owned[0].otherOffers.find((o) => o.name === 'LINE Pay滿萬折300券');
   assert.ok(offer);
   assert.equal(offer.fixedReward, 300);
   assert.equal(offer.boost, null);
+});
+
+test('券狀態：已用完不計入預估與排名，未確認條件式顯示', () => {
+  const base = { keyword: '', category: '一般消費', payment: 'LINE Pay', country: 'TW', currency: 'TWD', date: '2026-12-15' };
+  // DAWAY 12月券已用完（LINE Pay公告）：NT$20,000 主預估只剩點數400，現折300不計入
+  const over = E.rankCards(DATA, ['sinopac-daway'], { ...base, amount: 20000 });
+  assert.equal(over.owned[0].coupon, null);
+  assert.equal(over.owned[0].couponReward, 0);
+  assert.equal(over.owned[0].conditionalCoupon, null);
+  assert.ok(over.owned[0].exhaustedCoupon);
+  assert.equal(over.owned[0].exhaustedCoupon.status, 'exhausted');
+  assert.match(over.owned[0].exhaustedCoupon.statusNote, /已全數使用完畢/);
+  assert.equal(over.owned[0].exhaustedCouponReward, 300);
+  assert.equal(over.owned[0].baseReward, 400);
+  assert.equal(over.owned[0].reward, 400);
+  assert.equal(over.owned[0].netReward, 400);
+  assert.equal(over.owned[0].rate, 2);
+  assert.equal(over.owned[0].potentialRate, 2); // 已用完不得呈現為潛在加碼
+  assert.equal(over.owned[0].effectiveRate, 2);
+  // 適用條件不再提領券，提醒保留額滿公告與主預估對齊；上限列不列領券現折
+  assert.ok(!/領券/.test(over.owned[0].conditionsText));
+  assert.match(over.owned[0].noteText, /12月券全數使用完畢/);
+  assert.ok(!over.owned[0].capRows.some((r) => r.key === 'coupon'));
+  // 不重複列入其他優惠（已在結果卡以已用完說明框呈現）
+  assert.ok(!over.owned[0].otherOffers.some((o) => o.name === 'LINE Pay滿萬折300券'));
+  // NT$10,000：主預估200點
+  const at = E.rankCards(DATA, ['sinopac-daway'], { ...base, amount: 10000 });
+  assert.equal(at.owned[0].reward, 200);
+  assert.equal(at.owned[0].exhaustedCouponReward, 300);
+  // 排名以400計：與一張回饋介於400~700的卡比較時不得靠已用完的券排前面
+  const ranked = E.rankCards(DATA, ['sinopac-daway', 'taishin-richart'], { ...base, amount: 20000 });
+  const dawayRank = ranked.owned.find((r) => r.card.id === 'sinopac-daway');
+  assert.equal(dawayRank.reward, 400);
+  for (const r of ranked.owned) {
+    if (r.reward > 400) assert.ok(ranked.owned.indexOf(r) < ranked.owned.indexOf(dawayRank));
+  }
+  // 外送排除情境：券列其他優惠且標已用完，不呈現為可領
+  const food = E.rankCards(DATA, ['sinopac-daway'],
+    { keyword: 'foodpanda', category: '外送', payment: 'LINE Pay', amount: 20000, country: 'TW', date: '2026-12-15' });
+  const offer = food.owned[0].otherOffers.find((o) => o.name === 'LINE Pay滿萬折300券');
+  assert.ok(offer);
+  assert.equal(offer.status, 'exhausted');
+  assert.match(offer.statusNote, /已全數使用完畢/);
+  // 狀態期間外（11月）不受12月額滿影響，仍計入
+  const nov = E.rankCards(DATA, ['sinopac-daway'], { ...base, amount: 20000, date: '2026-11-15' });
+  assert.equal(nov.owned[0].reward, 700);
+  assert.equal(nov.owned[0].exhaustedCoupon, null);
+
+  // 未確認：條件式顯示「有可用券時」，不計入預估（合成規則驗證機制）
+  const mkCard = (status) => ({ id: 'synthetic', bank: '測試銀行', name: '測試卡', rewardType: '點數',
+    benefitExpiry: '2026-12-31', note: '', rules: [{ plan: '一般消費', rate: 1, cap: null, capUnlimited: true,
+      categories: ['*'], payments: ['LINE Pay'], countries: ['TW'], conditions: '一般消費1%',
+      coupon: { name: '測試現折券', fixedReward: 300, cap: 300, thresholdAmount: 10000,
+        status, statusNote: '券量狀態未確認（測試）', statusCheckedAt: '2026-12-15',
+        claim: 'App領取', validity: '2026/12/31前' } }] });
+  const unconf = E.bestForCard(mkCard('unconfirmed'),
+    { keyword: '', category: '一般消費', payment: 'LINE Pay', amount: 20000, country: 'TW', date: '2026-12-15' });
+  assert.equal(unconf.coupon, null);
+  assert.ok(unconf.conditionalCoupon);
+  assert.equal(unconf.conditionalCoupon.status, 'unconfirmed');
+  assert.equal(unconf.conditionalCouponReward, 300);
+  assert.equal(unconf.reward, 200); // 1%基本，現折未計入
+  assert.equal(unconf.exhaustedCoupon, null);
+  // 百分比券已用完：potentialRate 不含加碼，難度不因領不到的券變需領券
+  const pctCard = mkCard('exhausted');
+  pctCard.rules[0].coupon = { name: '測試加碼券', boost: 3, cap: 300, status: 'exhausted',
+    statusNote: '已用完（測試）', claim: 'App領取' };
+  const pct = E.bestForCard(pctCard,
+    { keyword: '', category: '一般消費', payment: 'LINE Pay', amount: 10000, country: 'TW', date: '2026-12-15' });
+  assert.equal(pct.reward, 100);
+  assert.equal(pct.rate, 1);
+  assert.equal(pct.potentialRate, 1);
+  assert.ok(pct.exhaustedCoupon);
+  assert.equal(pct.exhaustedCouponReward, 300);
+  assert.notEqual(pct.difficulty, '需領券');
 });

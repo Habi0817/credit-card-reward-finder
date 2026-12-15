@@ -74,8 +74,12 @@
   // 不得讓結果顯示「需領券」，該券改列入 otherOffers（見 bestForCard）。
   function difficultyOf(rule, query) {
     const r = rule || {};
-    const couponState = query ? couponStateOf(r, query) : (r.coupon ? 'active' : 'inactive');
-    const couponCounts = couponState !== 'inactive';
+    const couponState = query ? couponStateOf(r, query)
+      : (!r.coupon ? 'inactive'
+        : r.coupon.status === 'exhausted' ? 'exhausted'
+        : r.coupon.status === 'unconfirmed' ? 'conditional' : 'active');
+    // 已用完的券領不到，不應讓難度顯示「需領券」；只有計入或條件式加碼才影響難度
+    const couponCounts = couponState === 'active' || couponState === 'conditional';
     const conditionalBoost = couponState === 'conditional' ||
       (query && r.conditionalUpside && !upsideCounted(r, query));
     if (couponCounts && typeof r.difficulty === 'string' && DIFFICULTY_LABELS.includes(r.difficulty)) {
@@ -152,8 +156,13 @@
   // 網銀/App領券加碼：rule.coupon = {name, boost(加碼%), cap(加碼上限), claim(領取方式),
   // validity(效期說明), validFrom, validUntil, categories/merchants(適用範圍,選填), note}
   // 領券後回饋 = 方案回饋(依 rule.cap) + 加碼回饋(依 coupon.cap)，兩上限分開計算。
-  // 券狀態：'active' 已計入預估 / 'conditional' 範圍適用但累積門檻或資格未知、只顯示不計入 /
-  // 'inactive' 本次不適用（類別/商家/付款/幣別/效期不符，列入其他優惠）。
+  // coupon.status（券量狀態，省略視為 'available'）：'available' 可領、計入預估 /
+  // 'unconfirmed' 狀態未確認、條件式顯示「有可用券時」不計入 /
+  // 'exhausted' 已用完、不計入預估與排名，只標示已用完（不得呈現為可領的潛在加碼）。
+  // statusNote/statusCheckedAt 記錄依據；statusFrom/statusUntil 限定狀態適用期間
+  // （如 DAWAY 12月券已用完只影響12月查詢，11月查詢仍依原規則）。
+  // 券狀態：'active' 已計入預估 / 'conditional' 範圍適用但累積門檻、資格或券量未知、只顯示不計入 /
+  // 'exhausted' 範圍適用但券已用完、不計入 / 'inactive' 本次不適用（類別/商家/付款/幣別/效期不符，列入其他優惠）。
   function couponStateOf(rule, q) {
     const cp = rule && rule.coupon;
     if (!cp || !(cp.boost > 0 || cp.fixedReward > 0)) return 'inactive';
@@ -181,6 +190,11 @@
         !cp.currencies.includes(query.currency)) return 'inactive';
     if (Array.isArray(cp.countries) && cp.countries.length && query.country &&
         !cp.countries.includes(query.country)) return 'inactive';
+    // 券量狀態（限定 statusFrom~statusUntil 期間內才生效）：已用完不計入、未確認條件式顯示
+    const statusInRange = (!cp.statusFrom || refDate >= cp.statusFrom) &&
+      (!cp.statusUntil || refDate <= cp.statusUntil);
+    if (statusInRange && cp.status === 'exhausted') return 'exhausted';
+    if (statusInRange && cp.status === 'unconfirmed') return 'conditional';
     // 累積門檻未知：單筆金額本身達門檻（含本筆達標）才計入，否則條件式顯示
     if (cp.thresholdAmount && (query.amount || 0) < cp.thresholdAmount) return 'conditional';
     if (cp.conditionalAlways) return 'conditional';
@@ -260,14 +274,18 @@
         fixedReward: cp.fixedReward != null ? cp.fixedReward : null,
         cap: cp.cap != null ? cp.cap : null,
         categories: cp.categories || null, claim: cp.claim || '', validity: cp.validity || '',
-        note: cp.note || '', plan: rule.plan || '' });
+        note: cp.note || '', plan: rule.plan || '',
+        status: cp.status || 'available', statusNote: cp.statusNote || '',
+        statusCheckedAt: cp.statusCheckedAt || '' });
     }
     for (const o of (card && card.otherOffers) || []) {
       if (o.validUntil && refDate > o.validUntil) continue;
       out.push({ name: o.name || '其他活動', boost: o.boost != null ? o.boost : null,
         text: o.text || '', cap: o.cap != null ? o.cap : null,
         categories: o.categories || null, claim: o.claim || '', validity: o.validity || '',
-        note: o.note || '', plan: o.plan || '' });
+        note: o.note || '', plan: o.plan || '',
+        status: o.status || 'available', statusNote: o.statusNote || '',
+        statusCheckedAt: o.statusCheckedAt || '' });
     }
     return out;
   }
@@ -299,7 +317,7 @@
       baseReward = roundReward(capped, rule.rounding);
       cappedFlag = rule.cap != null && raw > rule.cap;
     }
-    let couponReward = 0, couponCapped = false, conditionalCouponReward = 0;
+    let couponReward = 0, couponCapped = false, conditionalCouponReward = 0, exhaustedCouponReward = 0;
     const state = couponStateOf(rule, q);
     if (state !== 'inactive') {
       const cp = rule.coupon;
@@ -307,7 +325,10 @@
       const cpCappedAmt = cp.cap == null ? cpRaw : Math.min(cpRaw, cp.cap);
       const cpReward = roundReward(cpCappedAmt, cp.rounding || rule.rounding);
       couponCapped = cp.cap != null && cpRaw > cp.cap;
-      if (state === 'active') couponReward = cpReward; else conditionalCouponReward = cpReward;
+      // 只有 active 計入 reward（與排名）；conditional/exhausted 僅供顯示說明
+      if (state === 'active') couponReward = cpReward;
+      else if (state === 'exhausted') exhaustedCouponReward = cpReward;
+      else conditionalCouponReward = cpReward;
     }
     let upsideReward = 0, conditionalUpsideReward = 0;
     const up = rule.conditionalUpside;
@@ -318,7 +339,7 @@
     }
     return {
       raw: Math.round(raw), baseReward,
-      couponReward, couponCapped, conditionalCouponReward,
+      couponReward, couponCapped, conditionalCouponReward, exhaustedCouponReward,
       upsideReward, conditionalUpsideReward,
       reward: baseReward + couponReward + upsideReward,
       capped: cappedFlag
@@ -365,8 +386,9 @@
       return {
         card, rule: { plan: '無回饋', rate: 0, cap: null, conditions: zeroNote },
         rate: 0, baseRate: 0, potentialRate: 0, effectiveRate: 0,
-        coupon: null, couponReward: 0, couponFixed: false, baseReward: 0,
+        coupon: null, couponReward: 0, couponFixed: false, baseReward: 0, couponState: 'inactive',
         conditionalCoupon: null, conditionalCouponReward: 0,
+        exhaustedCoupon: null, exhaustedCouponReward: 0,
         conditionalUpside: null, conditionalUpsideReward: 0,
         cap: null, capUnlimited: false, capYearly: null,
         capRows: [{ key: 'zero', label: '回饋', state: 'capped', text: '無回饋（不列入回饋計算）' }],
@@ -385,7 +407,8 @@
       const est = estimate(rule, query.amount, query);
       const cpState = couponStateOf(rule, query);
       const cpOn = cpState === 'active';
-      const cpApplicable = cpState !== 'inactive';
+      // 計入或條件式（有機會拿到）才算潛在加碼；已用完不得呈現為可領的潛在回饋
+      const cpPotential = cpState === 'active' || cpState === 'conditional';
       const up = rule.conditionalUpside || null;
       const upCounted = upsideCounted(rule, query);
       const fxFeeRate = fxFeeRateOf(card, rule, query);
@@ -397,19 +420,22 @@
       const cpBoost = cpFixed ? 0 : ((rule.coupon && rule.coupon.boost) || 0);
       const cand = {
         card, rule, rate: rule.rate + (cpOn ? cpBoost : 0) + (upCounted ? up.boost : 0), baseRate: rule.rate,
-        potentialRate: rule.rate + (cpApplicable ? cpBoost : 0) + (up ? up.boost : 0),
+        potentialRate: rule.rate + (cpPotential ? cpBoost : 0) + (up ? up.boost : 0),
         effectiveRate: (query.amount || 0) > 0
           ? Math.round(est.reward / query.amount * 10000) / 100 : 0,
         coupon: cpOn ? rule.coupon : null, couponReward: est.couponReward,
-        couponFixed: cpOn && cpFixed, baseReward: est.baseReward,
+        couponFixed: cpOn && cpFixed, baseReward: est.baseReward, couponState: cpState,
         conditionalCoupon: cpState === 'conditional' ? rule.coupon : null,
         conditionalCouponReward: est.conditionalCouponReward,
+        exhaustedCoupon: cpState === 'exhausted' ? rule.coupon : null,
+        exhaustedCouponReward: est.exhaustedCouponReward,
         conditionalUpside: (up && !upCounted) ? up : null,
         conditionalUpsideReward: est.conditionalUpsideReward,
         cap: rule.cap, capUnlimited: !!rule.capUnlimited, capYearly: rule.capYearly != null ? rule.capYearly : null,
-        capRows: capInfo(rule, { rawReward: est.raw, coupon: cpApplicable ? rule.coupon : null }),
-        conditionsText: cpApplicable ? (rule.conditions || '') : stripCouponText(rule.conditions),
-        noteText: cpApplicable ? (card.note || '') : stripCouponText(card.note),
+        capRows: capInfo(rule, { rawReward: est.raw, coupon: cpPotential ? rule.coupon : null }),
+        // 已用完：適用條件不再提領券（避免誤以為可領），但保留卡片提醒中的額滿公告與預估對齊
+        conditionsText: cpPotential ? (rule.conditions || '') : stripCouponText(rule.conditions),
+        noteText: cpState === 'inactive' ? stripCouponText(card.note) : (card.note || ''),
         otherOffers: otherOffersOf(card, query),
         reward: est.reward, rawReward: est.raw,
         capped: est.capped, expiry: card.benefitExpiry,

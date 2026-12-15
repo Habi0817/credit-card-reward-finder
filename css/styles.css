@@ -423,6 +423,8 @@ input:focus,select:focus,textarea:focus{border-color:var(--brand);outline:none;b
 .coupon-note span{min-width:0;overflow-wrap:anywhere}
 .conditional-note{background:var(--warn-bg);border-color:color-mix(in srgb,var(--warn) 45%,transparent)}
 .conditional-note .ic{color:var(--warn)}
+.exhausted-note{background:var(--bad-bg);border-color:color-mix(in srgb,var(--bad) 40%,transparent);color:var(--muted)}
+.exhausted-note .ic{color:var(--bad)}
 @media (prefers-color-scheme:dark){.coupon-note{background:rgba(167,139,250,.12);border-color:rgba(167,139,250,.5)}.coupon-note .ic{color:#c4b5fd}}
 .cond{margin:15px 0 0;border-top:1px dashed var(--line);padding-top:6px}
 .cond-row{display:grid;grid-template-columns:7.2em minmax(0,1fr);gap:10px;padding:8px 0;border-bottom:1px solid color-mix(in srgb,var(--line) 55%,transparent)}

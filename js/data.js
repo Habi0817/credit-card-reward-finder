@@ -4,6 +4,8 @@
    rule.countries: ['TW'] 國內、['JP'] 日本、['OVERSEAS'] 國外、['*'] 不限。
    rule.baseRate/addonRate/addonCap: 基本回饋無上限、加碼部分才有上限時分開計算（rate=兩者合計）。
    coupon.fixedReward: 固定金額現折（非百分比，不得換算成加碼趴數）；coupon.thresholdAmount: 單筆/累積門檻，未達時條件式顯示不計入。
+   coupon.status: 券量狀態（省略=available可領計入；unconfirmed=未確認，條件式顯示「有可用券時」不計入；exhausted=已用完，不計入預估與排名），
+   搭配 statusNote/statusCheckedAt（依據與查證日）、statusFrom/statusUntil（狀態適用期間）。僅在有公告證據時才標 exhausted，不得臆測額滿。
    card.zeroReward: {payments, merchants(選填), note} 指定付款方式不列入回饋計算，回饋為0，不得退回一般基本回饋。 */
 (function (root) {
   const DATA = {
@@ -161,7 +163,7 @@
       { id:'sinopac-daway', bank:'永豐銀行', name:'DAWAY卡', rewardType:'LINE POINTS（1點=1元）', benefitExpiry:'2026-12-31', verifiedAt:'2026-12-15', annualFee:3000, annualFeeNote:'首年免年費；申請電子或行動對帳單且取消實體帳單期間免年費，或年消費滿NT$150,000/12次免次年年費',
         officialUrl:'https://bank.sinopac.com/sinopacBT/personal/credit-card/introduction/bankcard/DAWAY.html', note:'需綁定LINE Pay並升等DAWAY GO（永豐/京城帳戶自扣＋電子或行動帳單＋網銀會員完成投資屬性問卷）。滿萬現折券每月限量750張先用先贏，LINE Pay已公告2026/12月券全數使用完畢，領券前請確認券仍可用。',
         rules:[
-          {plan:'LINE Pay國內',difficulty:'需達標',rate:2,baseRate:0.5,addonRate:1.5,addonCap:300,cap:300,capIsAddon:true,categories:['*'],payments:['LINE Pay'],countries:['TW'],conditions:'國內一般消費：基本0.5%無上限＋DAWAY GO綁LINE Pay加碼1.5%（每帳單週期上限300點）；需升等DAWAY GO並於消費前綁定LINE Pay，一般消費定義排除項目依永豐公告。另有LINE Pay領券單筆滿NT$10,000現折NT$300（固定現折，非百分比）',coupon:{name:'LINE Pay滿萬折300券',fixedReward:300,cap:300,thresholdAmount:10000,excludeCategories:['外送'],excludeMerchants:['foodpanda','Uber Eats','Uber','Agoda','乘車碼'],validUntil:'2026-12-31',validity:'領取當月使用（活動至2026/12/31）',claim:'LINE Pay App領取DAWAY卡優惠券，每帳號每月限領1次、每月限量750張先用先贏',note:'合作店家單筆實付滿NT$10,000現折NT$300（固定現折，非每筆加3%）；須符合資格且券仍可用，LINE Pay已公告2026/12月券全數使用完畢；排除境外/foodpanda/Uber Eats/Uber/Agoda/乘車碼'}},
+          {plan:'LINE Pay國內',difficulty:'需達標',rate:2,baseRate:0.5,addonRate:1.5,addonCap:300,cap:300,capIsAddon:true,categories:['*'],payments:['LINE Pay'],countries:['TW'],conditions:'國內一般消費：基本0.5%無上限＋DAWAY GO綁LINE Pay加碼1.5%（每帳單週期上限300點）；需升等DAWAY GO並於消費前綁定LINE Pay，一般消費定義排除項目依永豐公告。另有LINE Pay領券單筆滿NT$10,000現折NT$300（固定現折，非百分比）',coupon:{name:'LINE Pay滿萬折300券',fixedReward:300,cap:300,thresholdAmount:10000,status:'exhausted',statusNote:'12月份優惠券已全數使用完畢（LINE Pay公告，2026-12-15查）',statusCheckedAt:'2026-12-15',statusFrom:'2026-12-01',statusUntil:'2026-12-31',excludeCategories:['外送'],excludeMerchants:['foodpanda','Uber Eats','Uber','Agoda','乘車碼'],validUntil:'2026-12-31',validity:'領取當月使用（活動至2026/12/31）',claim:'LINE Pay App領取DAWAY卡優惠券，每帳號每月限領1次、每月限量750張先用先贏',note:'合作店家單筆實付滿NT$10,000現折NT$300（固定現折，非每筆加3%）；須符合資格且券仍可用，LINE Pay已公告2026/12月券全數使用完畢；排除境外/foodpanda/Uber Eats/Uber/Agoda/乘車碼'}},
           {plan:'國外消費',rate:2.5,cap:null,capUnlimited:true,categories:['海外消費','日本消費'],countries:['OVERSEAS','JP'],conditions:'國外一般消費無上限（需綁LINE Pay）'},
           {plan:'一般消費',rate:0.5,cap:null,categories:['*'],countries:['*'],conditions:'國內一般消費基本回饋'}
         ], lounge:null, transfer:null },
