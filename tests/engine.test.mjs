@@ -794,15 +794,18 @@ test('跨年舊權益：到期加碼移出預估與排名，只留存續基本�
   assert.equal(before.reward, 14);
   assert.equal(before.expired, false);
   assert.equal(before.expiredNote, null);
-  // 2027/1/1：5% 加碼不進預估/潛在回饋，只剩基本1%（288→3、5000→50）
+  // 2027/1/1：基本1%本身亦限2026/12/31前消費（1/15僅入帳期限），整卡待確認估0，
+  // 舊5%僅作 potentialRate 參考，不進預估與排名
   const after = E.rankCards(DATA, ['ctbc-foodpanda'], q(288, '2027-01-01')).owned[0];
   assert.equal(after.expired, true);
-  assert.equal(after.rate, 1);
-  assert.equal(after.potentialRate, 1);
-  assert.equal(after.reward, 3);
-  assert.match(after.expiredNote, /權益已到期.*新權益待確認.*未計入預估/);
-  assert.match(after.conditionsText, /僅以基本回饋 1% 估算/);
-  assert.equal(E.rankCards(DATA, ['ctbc-foodpanda'], q(5000, '2027-01-01')).owned[0].reward, 50);
+  assert.equal(after.baseExpired, true);
+  assert.equal(after.rate, 0);
+  assert.equal(after.potentialRate, 5);
+  assert.equal(after.reward, 0);
+  assert.equal(after.netReward, 0);
+  assert.match(after.expiredNote, /權益已到期.*2027新權益待確認.*未計入預估/);
+  assert.match(after.conditionsText, /2027\/1\/15為入帳期限/);
+  assert.equal(E.rankCards(DATA, ['ctbc-foodpanda'], q(5000, '2027-01-01')).owned[0].reward, 0);
   // 指定通路加碼（非分段）到期後退回一般消費基本規則：UniCard 餐飲 UP選4.5% → 一般1%
   const uni = E.rankCards(DATA, ['esun-unicard'],
     { keyword: '享鴨', category: '餐飲', payment: '實體刷卡', amount: 1000, country: 'TW', date: '2027-01-01' }).owned[0];
@@ -845,4 +848,53 @@ test('預設日期用台灣日期：跨年00:15不沿用12/31', () => {
   // 快速查詢未指定日期時用台灣今日（以注入 todayStr 驗證不被舊日期覆蓋）
   assert.equal(E.quickQuery({ keyword: '蝦皮', amount: 1000 }, DATA, '2027-01-01').date, '2027-01-01');
   assert.equal(E.quickQuery({ keyword: '蝦皮', amount: 1000 }, DATA).date, E.todayISO());
+});
+
+test('基本回饋亦到期：有條款證據的卡1/1起估0待確認，排名落於已確認卡之後', () => {
+  const q = (keyword, category, amount, date) => ({ keyword, category, payment: '實體刷卡',
+    amount, country: 'TW', currency: 'TWD', date });
+  // foodpanda 12/31 仍 14；1/1 估0（驗收情境）
+  assert.equal(E.rankCards(DATA, ['ctbc-foodpanda'], q('foodpanda', '外送', 288, '2026-12-31')).owned[0].reward, 14);
+  const fp = E.rankCards(DATA, ['ctbc-foodpanda'], q('foodpanda', '外送', 288, '2027-01-01')).owned[0];
+  assert.equal(fp.reward, 0);
+  assert.equal(fp.baseExpired, true);
+  // 同批稽核有證據者：中信 Agoda（A金計畫至12/31）、中信 LINE Pay（回饋計劃至12/31）、國泰蝦皮（站外0.5%活動至12/31）
+  for (const [id, kw, cat] of [['ctbc-agoda', 'Agoda', '旅遊訂房'],
+      ['ctbc-linepay', '星巴克', '餐飲'], ['cathay-shopee', '蝦皮', '網購']]) {
+    const r = E.rankCards(DATA, [id], q(kw, cat, 1000, '2027-01-01')).owned[0];
+    assert.equal(r.baseExpired, true, id);
+    assert.equal(r.reward, 0, id);
+    assert.match(r.expiredNote, /2027新權益待確認/, id);
+    // 到期日前仍正常估算
+    assert.ok(E.rankCards(DATA, [id], q(kw, cat, 1000, '2026-12-31')).owned[0].reward > 0, id);
+  }
+  // 無基本限期證據的卡保留存續基本回饋（UniCard 一般1%），不全面歸零
+  const uni = E.rankCards(DATA, ['esun-unicard'], q('享鴨', '餐飲', 1000, '2027-01-01')).owned[0];
+  assert.equal(uni.baseExpired, false);
+  assert.equal(uni.reward, 10);
+  // 已公告2027續辦卡不受影響
+  const lineBank = E.rankCards(DATA, ['ubot-line-bank'], q('Netflix', '影音訂閱', 1000, '2027-01-01')).owned[0];
+  assert.equal(lineBank.expired, false);
+  assert.equal(lineBank.baseExpired, false);
+  assert.equal(lineBank.rate, 4);
+  // 排名：待確認（0）排在已確認基本回饋之後，且到期降權保留
+  const ranked = E.rankCards(DATA, ['ctbc-foodpanda', 'esun-unicard'],
+    q('foodpanda', '外送', 288, '2027-01-01')).owned;
+  assert.equal(ranked[0].card.id, 'esun-unicard');
+  assert.equal(ranked[ranked.length - 1].card.id, 'ctbc-foodpanda');
+  // 合成卡：baseValidUntil 到期後連基本規則都排除；規則自身續辦效期仍存續
+  const baseExp = fixtureCard('base-expired',
+    [rule({ plan: '一般消費', rate: 1 })],
+    { benefitExpiry: '2026-12-31', baseValidUntil: '2026-12-31', baseExpiryNote: '基本回饋限2026/12/31前消費' });
+  const z = E.bestForCard(baseExp, q('星巴克', '餐飲', 1000, '2027-01-01'));
+  assert.equal(z.reward, 0);
+  assert.equal(z.baseExpired, true);
+  assert.equal(z.potentialRate, 1);
+  const renewed = fixtureCard('base-expired-renewed',
+    [rule({ plan: '指定通路', rate: 9, categories: ['餐飲'], merchants: ['享鴨'], merchantOnly: true, validUntil: '2027-06-30' }),
+     rule({ plan: '一般消費', rate: 1 })],
+    { benefitExpiry: '2026-12-31', baseValidUntil: '2026-12-31' });
+  const rn = E.bestForCard(renewed, q('享鴨', '餐飲', 1000, '2027-01-01'));
+  assert.equal(rn.rate, 9);
+  assert.equal(rn.reward, 90);
 });

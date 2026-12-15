@@ -403,6 +403,14 @@
     const query = q || {};
     const refDate = /^\d{4}-\d{2}-\d{2}/.test(query.date || '') ? query.date : todayISO();
     const expired = card.benefitExpiry ? refDate > card.benefitExpiry : false;
+    // 基本回饋本身亦限期（card.baseValidUntil，須有條款證據）：到期且未確認續辦時
+    // 基本回饋一併待確認、估 0、不計入預估與排名，不得沿用舊基本趴數（如 foodpanda 基本1%
+    // 限2026/12/31前消費，2027/1/15僅為入帳期限）。
+    const baseExpired = expired && !!card.baseValidUntil && refDate > card.baseValidUntil;
+    const expiredNote = !expired ? null
+      : baseExpired
+        ? '權益已到期（' + card.benefitExpiry + '），2027新權益待確認，未計入預估'
+        : '權益已到期（' + card.benefitExpiry + '），新權益待確認，加碼未計入預估';
     const verifiedAt = card.verifiedAt || (data && (data.verifiedAt || data.lastUpdated)) || null;
     const zeroNote = zeroRewardOf(card, query);
     if (zeroNote) {
@@ -419,8 +427,7 @@
         conditionsText: zeroNote, noteText: card.note || '',
         otherOffers: otherOffersOf(card, query),
         reward: 0, rawReward: 0, capped: false, expiry: card.benefitExpiry,
-        expired, expiredNote: expired
-          ? '權益已到期（' + card.benefitExpiry + '），新權益待確認，加碼未計入預估' : null,
+        expired, expiredNote, baseExpired,
         difficulty: '無腦刷', difficultyLevel: 0, verifiedAt,
         fxFee: 0, fxFeeRate: 0, netReward: 0, payment: query.payment || '',
         zeroReward: true, zeroRewardNote: zeroNote
@@ -431,14 +438,15 @@
     // 查詢日期晚於 benefitExpiry 且新權益未確認續辦：已到期加碼移出預估與排名。
     // 分段規則只留基本部分；指定通路/方案加碼規則整條排除、退回一般消費基本規則；
     // 規則自身 validUntil 晚於卡片到期日且仍在效期內者視為已公告續辦，不受影響。
-    // 無任何存續基本規則時回傳 0 並標示待確認（卡片仍顯示，不沿用舊趴數）。
-    const expiredNote = expired
-      ? '權益已到期（' + card.benefitExpiry + '），新權益待確認，加碼未計入預估' : null;
+    // 基本回饋本身亦到期（baseExpired）時連基本部分/基本規則一併排除，估 0 標待確認，
+    // 舊趴數僅以 potentialRate 作參考顯示、不進排名。無存續規則時卡片仍顯示。
     let expiredAddonRemoved = false;
     const candidates = [];
     for (const rule of matches) {
       if (!expired || (rule.validUntil && rule.validUntil > card.benefitExpiry && refDate <= rule.validUntil)) {
         candidates.push({ rule, addonRemoved: false });
+      } else if (baseExpired) {
+        expiredAddonRemoved = true;
       } else if (rule.baseRate != null && rule.addonRate != null) {
         expiredAddonRemoved = true;
         const surviving = Object.assign({}, rule, {
@@ -457,17 +465,20 @@
     if (!candidates.length) {
       return {
         card, rule: { plan: '權益待確認', rate: 0, cap: null, conditions: expiredNote },
-        rate: 0, baseRate: 0, potentialRate: 0, effectiveRate: 0,
+        rate: 0, baseRate: 0,
+        // 舊趴數僅作條件式參考（續辦確認後才可能適用），不計入預估與排名
+        potentialRate: Math.max(0, ...matches.map((r) => r.rate || 0)), effectiveRate: 0,
         coupon: null, couponReward: 0, couponFixed: false, baseReward: 0, couponState: 'inactive',
         conditionalCoupon: null, conditionalCouponReward: 0,
         exhaustedCoupon: null, exhaustedCouponReward: 0,
         conditionalUpside: null, conditionalUpsideReward: 0,
         cap: null, capUnlimited: false, capYearly: null,
         capRows: [{ key: 'expired', label: '回饋', state: 'unknown', text: '待確認（權益已到期）' }],
-        conditionsText: expiredNote, noteText: card.note || '',
+        conditionsText: expiredNote + (baseExpired && card.baseExpiryNote ? '；' + card.baseExpiryNote : ''),
+        noteText: card.note || '',
         otherOffers: otherOffersOf(card, query),
         reward: 0, rawReward: 0, capped: false, expiry: card.benefitExpiry,
-        expired, expiredNote, difficulty: '無腦刷', difficultyLevel: 0, verifiedAt,
+        expired, expiredNote, baseExpired, difficulty: '無腦刷', difficultyLevel: 0, verifiedAt,
         fxFee: 0, fxFeeRate: 0, netReward: 0, payment: query.payment || ''
       };
     }
@@ -510,7 +521,7 @@
         otherOffers: otherOffersOf(card, query),
         reward: est.reward, rawReward: est.raw,
         capped: est.capped, expiry: card.benefitExpiry,
-        expired, expiredNote: expired ? expiredNote : null,
+        expired, expiredNote, baseExpired,
         difficulty: diff.label, difficultyLevel: diff.level, verifiedAt,
         fxFee, fxFeeRate, netReward: est.reward - fxFee, payment: query.payment || ''
       };

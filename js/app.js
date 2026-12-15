@@ -339,11 +339,12 @@
       : fixedConditional ? `點數回饋 ${r.rate}%（單筆滿 ${money(fixedConditional.thresholdAmount || 0)} 領券現折 ${money(r.conditionalCouponReward)}）`
       : unconfirmedCoupon ? `回饋率 ${r.rate}%（有可用券時最高 ${r.potentialRate}%）`
       : (r.conditionalCoupon || r.conditionalUpside) ? `回饋率 ${r.rate}%（達標後最高 ${r.potentialRate}%）`
+      : r.baseExpired ? `回饋率 待確認（原 ${r.potentialRate}% 已到期，未計入）`
       : expired ? `回饋率 ${r.rate}%（加碼已到期，未計入）`
       : `回饋率 ${r.rate}%`;
-    // 權益到期：加碼已移出預估與排名，只以存續基本回饋估算（或待確認），明確標示不沿用舊趴數
+    // 權益到期：加碼已移出預估與排名，只以存續基本回饋估算；基本回饋亦到期者估0待確認
     const expiredNoteHtml = expired
-      ? `<div class="coupon-note exhausted-note">${ic('clock')}<span><strong>${esc(r.expiredNote || '權益已到期，新權益待確認，加碼未計入預估')}</strong>；預估僅計存續基本回饋，排名亦同，請查銀行新權益公告。</span></div>`
+      ? `<div class="coupon-note exhausted-note">${ic('clock')}<span><strong>${esc(r.expiredNote || '權益已到期，新權益待確認，加碼未計入預估')}</strong>；${r.baseExpired ? '基本回饋亦已到期，預估與排名均未計入' : '預估僅計存續基本回饋，排名亦同'}，請查銀行新權益公告。</span></div>`
       : '';
     const couponNote = !r.coupon ? ''
       : fixedCoupon ? `<div class="coupon-note">${ic('ticket')}<span><strong>領券現折：${esc(fixedCoupon.name || 'App優惠券')} 現折 ${money(r.couponReward)}</strong>（固定金額，非百分比；點數回饋另計 ${money(r.baseReward)}）<br>領取：${esc(fixedCoupon.claim || '於銀行App領取優惠券')}${fixedCoupon.validity ? `<br>效期：${esc(fixedCoupon.validity)}` : ''}${fixedCoupon.note ? `<br>${esc(fixedCoupon.note)}` : ''}</span></div>`
