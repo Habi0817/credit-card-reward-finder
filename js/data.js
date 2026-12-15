@@ -1,7 +1,10 @@
 /* 卡片資料庫（人工整理，2026-12-14 查核）
    說明：回饋率為公開資料整理之約略值，哩程卡以「1 哩約 NT$0.34」換算等值回饋率僅供排序。
    實際權益、通路認列與上限一律依各銀行官網公告為準。cap = 回饋上限（NT$，預設每月；capPeriod 可標每期/每季/每週/每波，capIsAddon 表示加碼部分上限），cap:null 且 capUnlimited:true = 已查證無上限，cap:null 無旗標 = 上限未確認（UI 顯示「未確認」，不得預設無上限）；capYearly/capPerTxn 為每年/單筆上限。
-   rule.countries: ['TW'] 國內、['JP'] 日本、['OVERSEAS'] 國外、['*'] 不限。 */
+   rule.countries: ['TW'] 國內、['JP'] 日本、['OVERSEAS'] 國外、['*'] 不限。
+   rule.baseRate/addonRate/addonCap: 基本回饋無上限、加碼部分才有上限時分開計算（rate=兩者合計）。
+   coupon.fixedReward: 固定金額現折（非百分比，不得換算成加碼趴數）；coupon.thresholdAmount: 單筆/累積門檻，未達時條件式顯示不計入。
+   card.zeroReward: {payments, merchants(選填), note} 指定付款方式不列入回饋計算，回饋為0，不得退回一般基本回饋。 */
 (function (root) {
   const DATA = {
     lastUpdated: '2026-12-15',
@@ -155,11 +158,10 @@
           {plan:'國外消費',rate:3,cap:null,categories:['海外消費','日本消費'],countries:['OVERSEAS','JP'],conditions:'外幣請款之國外一般消費'},
           {plan:'一般消費',rate:1,cap:null,capUnlimited:true,categories:['*'],countries:['*'],conditions:'國內一般消費無上限'}
         ], lounge:null, transfer:null },
-      { id:'sinopac-daway', bank:'永豐銀行', name:'DAWAY卡', rewardType:'LINE POINTS（1點=1元）', benefitExpiry:'2026-12-31', verifiedAt:'2026-12-13', annualFee:3000, annualFeeNote:'首年免年費；申請電子或行動對帳單且取消實體帳單期間免年費，或年消費滿NT$150,000/12次免次年年費',
-        officialUrl:'https://bank.sinopac.com/', note:'需綁定LINE Pay並升等DAWAY GO（自扣＋電子帳單＋網銀會員等任務）。',
+      { id:'sinopac-daway', bank:'永豐銀行', name:'DAWAY卡', rewardType:'LINE POINTS（1點=1元）', benefitExpiry:'2026-12-31', verifiedAt:'2026-12-15', annualFee:3000, annualFeeNote:'首年免年費；申請電子或行動對帳單且取消實體帳單期間免年費，或年消費滿NT$150,000/12次免次年年費',
+        officialUrl:'https://bank.sinopac.com/sinopacBT/personal/credit-card/introduction/bankcard/DAWAY.html', note:'需綁定LINE Pay並升等DAWAY GO（永豐/京城帳戶自扣＋電子或行動帳單＋網銀會員完成投資屬性問卷）。滿萬現折券每月限量750張先用先贏，LINE Pay已公告2026/12月券全數使用完畢，領券前請確認券仍可用。',
         rules:[
-          {plan:'LINE Pay國內',difficulty:'需達標',rate:2,cap:300,capIsAddon:true,categories:['一般消費','餐飲','網購','超商','超市量販','百貨','藥妝'],payments:['LINE Pay'],countries:['TW'],conditions:'基本0.5%＋綁LINE Pay加碼1.5%（上限300點/月）；新戶另有加碼活動'},
-          {plan:'LINE Pay領券滿額折',validUntil:'2026-12-31',rate:2,cap:300,categories:['*'],payments:['LINE Pay'],countries:['TW'],minAmount:10000,conditions:'LINE Pay領DAWAY卡優惠券，合作店家單筆實付滿10,000現折300（約+3%），每帳號每月限領1次、限量750張/月，先用先贏；排除境外/foodpanda/Uber Eats/Uber/Agoda/乘車碼',coupon:{name:'LINE Pay滿萬折300券',boost:3,fixedReward:300,cap:300,excludeCategories:['外送'],excludeMerchants:['foodpanda','Uber Eats','Uber','Agoda','乘車碼'],validUntil:'2026-12-31',validity:'領取當月使用（活動至2026/12/31）',claim:'LINE Pay App領取DAWAY卡優惠券，每月限量750張',note:'單筆滿NT$10,000現折NT$300'}},
+          {plan:'LINE Pay國內',difficulty:'需達標',rate:2,baseRate:0.5,addonRate:1.5,addonCap:300,cap:300,capIsAddon:true,categories:['*'],payments:['LINE Pay'],countries:['TW'],conditions:'國內一般消費：基本0.5%無上限＋DAWAY GO綁LINE Pay加碼1.5%（每帳單週期上限300點）；需升等DAWAY GO並於消費前綁定LINE Pay，一般消費定義排除項目依永豐公告。另有LINE Pay領券單筆滿NT$10,000現折NT$300（固定現折，非百分比）',coupon:{name:'LINE Pay滿萬折300券',fixedReward:300,cap:300,thresholdAmount:10000,excludeCategories:['外送'],excludeMerchants:['foodpanda','Uber Eats','Uber','Agoda','乘車碼'],validUntil:'2026-12-31',validity:'領取當月使用（活動至2026/12/31）',claim:'LINE Pay App領取DAWAY卡優惠券，每帳號每月限領1次、每月限量750張先用先贏',note:'合作店家單筆實付滿NT$10,000現折NT$300（固定現折，非每筆加3%）；須符合資格且券仍可用，LINE Pay已公告2026/12月券全數使用完畢；排除境外/foodpanda/Uber Eats/Uber/Agoda/乘車碼'}},
           {plan:'國外消費',rate:2.5,cap:null,capUnlimited:true,categories:['海外消費','日本消費'],countries:['OVERSEAS','JP'],conditions:'國外一般消費無上限（需綁LINE Pay）'},
           {plan:'一般消費',rate:0.5,cap:null,categories:['*'],countries:['*'],conditions:'國內一般消費基本回饋'}
         ], lounge:null, transfer:null },
@@ -294,14 +296,15 @@
           {plan:'國內一般消費（世界卡）',rate:1.7,cap:null,categories:['*'],countries:['TW'],conditions:'世界卡國內20元=1哩（商務鈦金卡25元、鈦金卡28元）；須繳全額年費'}
         ], lounge:null, transfer:null },
       { id:'cathay-shopee', bank:'國泰世華銀行', name:'蝦皮購物聯名卡', rewardType:'蝦幣（1蝦幣=1元）', benefitExpiry:'2026-12-31', verifiedAt:'2026-12-15', annualFee:1800, annualFeeNote:'首年免年費；次年起年消費滿NT$30,000或6筆，或申辦電子帳單並任刷一筆即免年費',
-        officialUrl:'https://www.cathaybk.com.tw/cathaybk/Personal/Credit-Card/Cards/choose-card-s1/', note:'結帳須選聯名卡直接付款，LINE Pay/街口支付/跨境交易不適用站內回饋。帳單累積未滿NT$3,000：商城最高3%、非商城2%；達標後商城4%、非商城3%（預估以未達標計，達標加碼另列）。12月滿額活動為限量登錄，不計入平日預估。',
+        officialUrl:'https://www.cathaybk.com.tw/cathaybk/Personal/Credit-Card/Cards/choose-card-s1/', note:'蝦皮結帳須選聯名卡直接付款；以LINE Pay/街口等第三方支付付款不列入蝦幣回饋計算（無回饋，連一般0.5%也沒有），跨境交易不適用站內回饋。帳單累積未滿NT$3,000：商城最高3%、非商城2%；達標後商城4%、非商城3%（預估以未達標計，達標加碼另列）。12月滿額活動為限量登錄，不計入平日預估。',
+        zeroReward:{payments:['LINE Pay','街口支付','全支付','icash Pay','iPASS MONEY','悠遊付','台灣Pay','Pi拍錢包','全盈+PAY','橘子支付','歐付寶'],merchants:['蝦皮','蝦皮商城'],note:'蝦皮站內以LINE Pay/街口等第三方支付付款，非選擇聯名卡直接付款，不列入蝦幣回饋計算（無回饋，連一般消費0.5%也不適用）；結帳請改選蝦皮購物聯名卡直接付款'},
         otherOffers:[{name:'12月滿額登錄活動（非平日回饋）',text:'單筆滿NT$6,500贈650蝦幣（分期滿NT$15,000贈2,700蝦幣）',validity:'消費2026/12/1~12/31；登錄2026/12/18 16:00~23:59',claim:'國泰官網登錄專區或國泰優惠App登錄，限量1,500名',note:'限量登錄活動，不併入平日回饋預估與排名；LINE Pay/街口等第三方支付不適用'}],
         rules:[
           {plan:'OPEN錢包綁卡回饋',merchantOnly:true,rate:10,cap:80,categories:['超商'],merchants:['7-ELEVEN','7-11','統一超商'],payments:['OPEN錢包'],countries:['TW'],minAmount:300,conditions:'2026/10/1~12/31 OPEN錢包綁本行信用卡於7-ELEVEN/統一集團指定通路單筆滿300元享10% OPENPOINT，每人每月上限80點，限量額滿為止'},
           {plan:'指定交通外送旅遊通路',rate:7,cap:3000,capPeriod:'每波',capIsAddon:true,categories:['外送','交通','旅遊訂房'],merchants:['Uber Eats','foodpanda','高鐵','台鐵','KKday','Klook'],countries:['TW'],conditions:'須登錄，每波限量10,000名，加碼6.5%每波每戶上限3,000蝦幣（含原權益0.5%合計7%），分波登錄'},
           {plan:'蝦皮商城消費',merchantOnly:true,merchantMatch:'keywordContains',difficulty:'需達標',rate:3,cap:null,capYearly:20000,capYearlyUnit:'蝦幣',capYearlyNote:'國泰全站加碼',categories:['網購'],merchants:['蝦皮商城'],excludePayments:['LINE Pay','街口支付'],countries:['TW'],conditions:'蝦皮商城消費、選聯名卡直接付款：帳單累積未滿NT$3,000時最高3%（國泰1%含基本0.5%＋蝦皮商城2%）；累積滿NT$3,000達標後最高4%。國泰加碼每帳單年度上限20,000蝦幣；LINE Pay/街口/跨境交易不適用',conditionalUpside:{boost:1,thresholdAmount:3000,label:'當月帳單累積蝦皮消費滿NT$3,000後',note:'達標後商城合計最高4%（未達標以3%預估）'}},
           {plan:'蝦皮全站消費（非商城）',merchantOnly:true,difficulty:'需達標',rate:2,cap:null,capYearly:20000,capYearlyUnit:'蝦幣',capYearlyNote:'國泰全站加碼',categories:['網購'],merchants:['蝦皮'],excludePayments:['LINE Pay','街口支付'],countries:['TW'],conditions:'蝦皮非商城消費、選聯名卡直接付款：帳單累積未滿NT$3,000時2%（國泰1%含基本0.5%＋蝦皮1%）；累積滿NT$3,000達標後3%（商城則未達標3%、達標4%）。國泰加碼每帳單年度上限20,000蝦幣；LINE Pay/街口/跨境交易不適用',conditionalUpside:{boost:1,thresholdAmount:3000,label:'當月帳單累積蝦皮消費滿NT$3,000後',note:'達標後非商城合計3%（未達標以2%預估；商城未達標3%、達標4%）'}},
-          {plan:'一般消費',fxFeeWaived:true,rate:0.5,cap:null,categories:['*'],countries:['*'],conditions:'站外及海外消費0.5%蝦幣，海外免手續費；蝦皮站內以LINE Pay/街口支付付款不適用站內回饋，僅享一般0.5%'}
+          {plan:'一般消費',fxFeeWaived:true,rate:0.5,cap:null,categories:['*'],countries:['*'],conditions:'站外及海外一般消費0.5%蝦幣，海外免手續費；蝦皮站內以LINE Pay/街口等第三方支付付款不列入蝦幣回饋計算（無回饋）'}
         ], lounge:null, transfer:null },
       { id:'cathay-asia-miles', bank:'國泰世華銀行', name:'亞洲萬里通聯名卡', rewardType:'亞洲萬里通里數（等值估算）', benefitExpiry:'2026-12-31', verifiedAt:'2026-12-14', annualFee:588, annualFeeNote:'白金卡正卡年費（首年免年費僅適用里享卡；世界卡NT$8,000、鈦金商務卡NT$1,800）',
         officialUrl:'https://www.cathaybk.com.tw/cathaybk/Personal/Credit-Card/Cards/choose-card-s1/', note:'以白金卡計：哩程加速器特店15元=1里、一般30元=1里；1里約NT$0.34換算。',

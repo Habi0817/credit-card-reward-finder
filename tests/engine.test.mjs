@@ -466,11 +466,14 @@ test('快速查詢國家不外漏：日本藥妝 → 蝦皮 → 日本藥妝 = J
 test('資格判定：蝦皮卡排除 LINE Pay/街口、未達標不以最高趴預估', () => {
   const q = { keyword: '蝦皮', category: '網購', amount: 1000, country: 'TW', currency: 'TWD', date: '2026-12-14' };
   const line = E.rankCards(DATA, ['cathay-shopee'], { ...q, payment: 'LINE Pay' });
-  assert.equal(line.owned[0].rate, 0.5); // 站內回饋不適用，僅一般0.5%
-  assert.equal(line.owned[0].reward, 5);
+  assert.equal(line.owned[0].rate, 0); // 不列入蝦幣回饋計算，連一般0.5%也沒有
+  assert.equal(line.owned[0].reward, 0);
+  assert.equal(line.owned[0].zeroReward, true);
+  assert.match(line.owned[0].conditionsText, /不列入蝦幣回饋計算/);
   assert.match(line.owned[0].noteText, /LINE Pay\/街口/);
   const jko = E.rankCards(DATA, ['cathay-shopee'], { ...q, payment: '街口支付' });
-  assert.equal(jko.owned[0].reward, 5);
+  assert.equal(jko.owned[0].reward, 0);
+  assert.equal(jko.owned[0].zeroReward, true);
   // 直接刷卡、未達標：非商城2%預估，達標後3%只列條件式
   const direct = E.rankCards(DATA, ['cathay-shopee'], { ...q, payment: '實體刷卡' });
   assert.equal(direct.owned[0].rate, 2);
@@ -597,4 +600,88 @@ test('搜尋別名與正規化：同品牌不同寫法命中同一規則', () =>
   assert.equal(fm.query.category, '超商');
   const fullWidth = E.rankCards(DATA, [], { keyword: 'ＬＩＮＥ　Ｐａｙ', amount: 1000, country: 'TW', date: '2026-12-14' });
   assert.equal(fullWidth.query.payment, 'LINE Pay');
+});
+
+test('全額排除：蝦皮站內第三方支付回饋為0，站外與直接刷卡不受影響', () => {
+  const q = { keyword: '蝦皮', category: '網購', amount: 1000, country: 'TW', currency: 'TWD', date: '2026-12-15' };
+  // 已登錄仍顯示（不隱藏），回饋0、排名落底
+  const owned = E.rankCards(DATA, ['cathay-shopee', 'taishin-richart'], { ...q, payment: 'LINE Pay' });
+  const shopee = owned.owned.find((r) => r.card.id === 'cathay-shopee');
+  assert.ok(shopee, '蝦皮卡應仍出現在已登錄結果');
+  assert.equal(shopee.reward, 0);
+  assert.equal(shopee.netReward, 0);
+  assert.equal(owned.owned[owned.owned.length - 1].card.id, 'cathay-shopee');
+  // 其他第三方電子支付同樣歸零（非聯名卡直接付款）
+  for (const pay of ['街口支付', '全支付', '悠遊付']) {
+    const r = E.rankCards(DATA, ['cathay-shopee'], { ...q, payment: pay });
+    assert.equal(r.owned[0].reward, 0, pay);
+    assert.equal(r.owned[0].zeroReward, true, pay);
+  }
+  // 蝦皮商城 + LINE Pay 亦歸零
+  const mall = E.rankCards(DATA, ['cathay-shopee'], { ...q, keyword: '蝦皮商城', payment: 'LINE Pay' });
+  assert.equal(mall.owned[0].reward, 0);
+  // 直接刷卡級距不變：非商城未達標2%
+  const direct = E.rankCards(DATA, ['cathay-shopee'], { ...q, payment: '實體刷卡' });
+  assert.equal(direct.owned[0].reward, 20);
+  assert.ok(!direct.owned[0].zeroReward);
+  // 站外一般消費（非蝦皮商家）以合格付款仍享0.5%
+  const outside = E.rankCards(DATA, ['cathay-shopee'],
+    { keyword: '', category: '一般消費', amount: 1000, payment: '實體刷卡', country: 'TW', date: '2026-12-15' });
+  assert.equal(outside.owned[0].rate, 0.5);
+  assert.equal(outside.owned[0].reward, 5);
+  // 站外 LINE Pay 不在全額排除範圍（手冊排除範圍為蝦皮全站消費回饋計算）
+  const outsideLine = E.rankCards(DATA, ['cathay-shopee'],
+    { keyword: '星巴克', category: '餐飲', amount: 1000, payment: 'LINE Pay', country: 'TW', date: '2026-12-15' });
+  assert.ok(!outsideLine.owned[0].zeroReward);
+  assert.equal(outsideLine.owned[0].reward, 5);
+});
+
+test('DAWAY固定現折：9999/10000/20000分開顯示點數與現折，不標固定百分比', () => {
+  const base = { keyword: '', category: '一般消費', payment: 'LINE Pay', country: 'TW', currency: 'TWD', date: '2026-12-15' };
+  // NT$9,999：未滿萬無現折，只條件式提示；點數 基本0.5%≈50＋加碼1.5%≈150＝200
+  const under = E.rankCards(DATA, ['sinopac-daway'], { ...base, amount: 9999 });
+  assert.equal(under.owned[0].coupon, null);
+  assert.equal(under.owned[0].couponReward, 0);
+  assert.ok(under.owned[0].conditionalCoupon);
+  assert.equal(under.owned[0].conditionalCoupon.fixedReward, 300);
+  assert.equal(under.owned[0].conditionalCouponReward, 300);
+  assert.equal(under.owned[0].baseReward, 200);
+  assert.equal(under.owned[0].reward, 200);
+  assert.equal(under.owned[0].rate, 2); // 點數回饋率，不含現折換算
+  assert.equal(under.owned[0].potentialRate, 2);
+  // NT$10,000：點數200（50＋150）＋現折300＝500；rate仍為2%，約5%只作effectiveRate
+  const at = E.rankCards(DATA, ['sinopac-daway'], { ...base, amount: 10000 });
+  assert.ok(at.owned[0].coupon);
+  assert.equal(at.owned[0].couponFixed, true);
+  assert.equal(at.owned[0].baseReward, 200);
+  assert.equal(at.owned[0].couponReward, 300);
+  assert.equal(at.owned[0].reward, 500);
+  assert.equal(at.owned[0].rate, 2);
+  assert.equal(at.owned[0].effectiveRate, 5);
+  // NT$20,000：基本0.5%無上限100＋加碼1.5%封頂300＝點數400，＋現折300＝700（非600、非5%）
+  const over = E.rankCards(DATA, ['sinopac-daway'], { ...base, amount: 20000 });
+  assert.equal(over.owned[0].baseReward, 400);
+  assert.equal(over.owned[0].couponReward, 300);
+  assert.equal(over.owned[0].reward, 700);
+  assert.equal(over.owned[0].rate, 2);
+  assert.equal(over.owned[0].effectiveRate, 3.5);
+  assert.equal(over.owned[0].capped, false); // 加碼段恰好300，未超過上限
+  // NT$30,000：基本150＋加碼封頂300＝450點＋現折300＝750，加碼段已達上限
+  const big = E.rankCards(DATA, ['sinopac-daway'], { ...base, amount: 30000 });
+  assert.equal(big.owned[0].baseReward, 450);
+  assert.equal(big.owned[0].reward, 750);
+  assert.equal(big.owned[0].capped, true);
+  // 上限分列：加碼上限與基本無上限、領券現折固定金額分開標
+  const rows = over.owned[0].capRows.map((r) => r.label + ':' + r.text).join(' ');
+  assert.match(rows, /每月加碼上限:NT\$300/);
+  assert.match(rows, /基本回饋:0\.5%（無上限/);
+  assert.match(rows, /領券現折:NT\$300（單筆固定金額，非百分比）/);
+  // 外送平台排除現折：券移其他優惠且以固定金額呈現，不帶百分比
+  const food = E.rankCards(DATA, ['sinopac-daway'],
+    { keyword: 'foodpanda', category: '外送', payment: 'LINE Pay', amount: 10000, country: 'TW', date: '2026-12-15' });
+  assert.equal(food.owned[0].couponReward, 0);
+  const offer = food.owned[0].otherOffers.find((o) => o.name === 'LINE Pay滿萬折300券');
+  assert.ok(offer);
+  assert.equal(offer.fixedReward, 300);
+  assert.equal(offer.boost, null);
 });
