@@ -830,8 +830,19 @@ input:focus,select:focus,textarea:focus{border-color:var(--brand);outline:none;b
   .install-actions .btn{flex:1 1 140px}
 }
 @media (max-width:480px){
-  .result-head{flex-wrap:wrap}
-  .reward-box{text-align:left;margin-left:61px}
+  /* 窄版結果卡：卡名/銀行/徽章先占滿第一列（名次徽章 46px＋間距 15px），
+     回饋金額移到下方整列，避免金額欄把卡名擠成一字一行 */
+  .result-head{flex-wrap:wrap;row-gap:12px}
+  .result-title{flex:1 1 calc(100% - 61px)}
+  .reward-box{
+    flex:1 1 calc(100% - 61px);text-align:left;margin-left:61px;min-width:0;
+    display:flex;flex-wrap:wrap;align-items:center;column-gap:12px;row-gap:4px;
+  }
+  .reward-label{flex:1 1 100%}
+  .reward-big{max-width:100%}
+  .rate-pill{margin-top:0;max-width:100%;min-width:0;overflow-wrap:anywhere}
+  /* 最推薦緞帶在窄版會壓到滿寬卡名第一行，卡片頂部多留空間 */
+  .card-item.best{padding-top:27px}
   .cond-row{grid-template-columns:6.2em minmax(0,1fr)}
   .brand-text small{display:none}
   .panel{padding:19px 17px}
@@ -853,7 +864,8 @@ input:focus,select:focus,textarea:focus{border-color:var(--brand);outline:none;b
   .hero-stat{flex-basis:calc(50% - 5px);padding:8px 12px}
   .cond-row{grid-template-columns:1fr;gap:2px;padding:7px 0}
   .cond-row dt{font-size:.86rem}
-  .reward-box{margin-left:0}
+  .result-title{flex-basis:calc(100% - 57px)}
+  .reward-box{flex-basis:calc(100% - 57px);margin-left:57px}
   .rank-badge{width:42px;height:42px;border-radius:13px}
   .catalog-actions{flex-direction:column;align-items:stretch}
   .catalog-actions .btn{flex:none;width:100%;min-width:0}
