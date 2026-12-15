@@ -291,7 +291,7 @@
     const offers = r.otherOffers || [];
     if (!offers.length) return '';
     return `<details class="other-offers"><summary>其他優惠（本次消費不適用，${offers.length} 項）</summary>
-      <ul>${offers.map((o) => `<li><strong>${esc(o.name)} +${esc(o.boost)}%</strong>${o.categories && o.categories.length ? `（限${esc(o.categories.join('、'))}）` : ''}${o.cap != null ? `，加碼上限 ${money(o.cap)}` : ''}${o.validity ? `，效期 ${esc(o.validity)}` : ''}${o.note ? `<br>${esc(o.note)}` : ''}${o.claim ? `<br>領取：${esc(o.claim)}` : ''}</li>`).join('')}</ul>
+      <ul>${offers.map((o) => `<li><strong>${esc(o.name)}${o.boost != null ? ` +${esc(o.boost)}%` : ''}</strong>${o.text ? `：${esc(o.text)}` : ''}${o.categories && o.categories.length ? `（限${esc(o.categories.join('、'))}）` : ''}${o.cap != null ? `，加碼上限 ${money(o.cap)}` : ''}${o.validity ? `，效期 ${esc(o.validity)}` : ''}${o.note ? `<br>${esc(o.note)}` : ''}${o.claim ? `<br>領取：${esc(o.claim)}` : ''}</li>`).join('')}</ul>
     </details>`;
   }
 
@@ -326,11 +326,13 @@
         <div class="reward-box">
           <div class="reward-label">${overseas ? '淨回饋（扣手續費）' : '預估回饋'}</div>
           <div class="reward-big">${money(headline)}</div>
-          <span class="rate-pill">${r.coupon ? `領券後 ${r.rate}%（原 ${r.baseRate}%＋${r.coupon.boost}%）` : `回饋率 ${r.rate}%`}</span>
+          <span class="rate-pill">${r.coupon ? `領券後 ${r.rate}%（原 ${r.baseRate}%＋${r.coupon.boost}%）` : (r.conditionalCoupon || r.conditionalUpside) ? `回饋率 ${r.rate}%（達標後最高 ${r.potentialRate}%）` : `回饋率 ${r.rate}%`}</span>
         </div>
       </div>
       ${needSwitch ? `<div class="switch-note">${ic('swap')}<span>刷之前要先切換至「${esc(rule.plan)}」方案（或符合該方案條件）</span></div>` : ''}
       ${r.coupon ? `<div class="coupon-note">${ic('ticket')}<span><strong>領券加碼：${esc(r.coupon.name || 'App優惠券')} +${r.coupon.boost}%</strong>（本次加碼 ${money(r.couponReward)}）<br>領取：${esc(r.coupon.claim || '於銀行App領取優惠券')}${r.coupon.validity ? `<br>效期：${esc(r.coupon.validity)}` : ''}${r.coupon.note ? `<br>${esc(r.coupon.note)}` : ''}</span></div>` : ''}
+      ${r.conditionalCoupon ? `<div class="coupon-note conditional-note">${ic('ticket')}<span><strong>達標後領券加碼：${esc(r.conditionalCoupon.name || 'App優惠券')} +${r.conditionalCoupon.boost}%</strong>（達標後加 ${money(r.conditionalCouponReward)}，未計入預估）<br>領取：${esc(r.conditionalCoupon.claim || '於銀行App領取優惠券')}${r.conditionalCoupon.validity ? `<br>效期：${esc(r.conditionalCoupon.validity)}` : ''}${r.conditionalCoupon.note ? `<br>${esc(r.conditionalCoupon.note)}` : ''}</span></div>` : ''}
+      ${r.conditionalUpside ? `<div class="coupon-note conditional-note">${ic('ticket')}<span><strong>達標後加碼 +${r.conditionalUpside.boost}%</strong>（${esc(r.conditionalUpside.label || '達標後')}加 ${money(r.conditionalUpsideReward)}，未計入預估）${r.conditionalUpside.note ? `<br>${esc(r.conditionalUpside.note)}` : ''}</span></div>` : ''}
       <dl class="cond">
         ${showFx ? `<div class="cond-row"><dt>回饋</dt><dd>${money(r.reward)}</dd></div>
         <div class="cond-row"><dt>國外手續費</dt><dd>${fxFee > 0 ? `−${money(fxFee)}（${fxFeeRate}%）` : '免手續費（0%）'}</dd></div>

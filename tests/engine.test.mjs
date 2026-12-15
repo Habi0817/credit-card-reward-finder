@@ -409,16 +409,17 @@ test('上限分列：每月/每年/加碼分開標，未知顯示未確認、不
 });
 
 test('重現查詢：蝦皮聯名卡每年上限、UniCard 餐飲券移至其他優惠', () => {
-  const res = E.rankCards(DATA, [], { keyword: '蝦皮', category: '網購', payment: '實體刷卡',
+  // 未達標預估改為非商城2%後蝦皮卡未必進推薦前7，以已登錄查詢驗證上限分列
+  const res = E.rankCards(DATA, ['cathay-shopee', 'esun-unicard'], { keyword: '蝦皮', category: '網購', payment: '實體刷卡',
     amount: 1000, country: 'TW', date: '2026-12-14' }, 'reward', 'desc');
-  const shopee = res.recommended.find((r) => r.card.id === 'cathay-shopee');
-  assert.ok(shopee, '蝦皮聯名卡應在推薦中');
+  const shopee = res.owned.find((r) => r.card.id === 'cathay-shopee');
+  assert.ok(shopee, '蝦皮聯名卡應在已登錄結果中');
   assert.ok(!shopee.capRows.some((row) => row.text.includes('無上限')), '不得顯示無上限');
   assert.equal(shopee.capRows.find((row) => row.key === 'period').text, '未確認');
   assert.match(shopee.capRows.find((row) => row.key === 'yearly').text, /每年|20,000 蝦幣/);
   assert.equal(shopee.capRows.find((row) => row.key === 'yearly').label, '每年上限');
 
-  const uni = res.recommended.find((r) => r.card.id === 'esun-unicard');
+  const uni = res.owned.find((r) => r.card.id === 'esun-unicard');
   assert.ok(uni, 'UniCard 應在推薦中');
   assert.equal(uni.coupon, null);
   assert.notEqual(uni.difficulty, '需領券');
@@ -460,4 +461,140 @@ test('快速查詢國家不外漏：日本藥妝 → 蝦皮 → 日本藥妝 = J
   assert.equal(E.quickQuery({ keyword: '全聯', amount: 500 }, DATA, today).country, 'TW');
   // 支付關鍵字辨識不受國家重置影響
   assert.equal(E.quickQuery({ keyword: 'icash Pay 全家', amount: 200 }, DATA, today).payment, 'icash Pay');
+});
+
+test('資格判定：蝦皮卡排除 LINE Pay/街口、未達標不以最高趴預估', () => {
+  const q = { keyword: '蝦皮', category: '網購', amount: 1000, country: 'TW', currency: 'TWD', date: '2026-12-14' };
+  const line = E.rankCards(DATA, ['cathay-shopee'], { ...q, payment: 'LINE Pay' });
+  assert.equal(line.owned[0].rate, 0.5); // 站內回饋不適用，僅一般0.5%
+  assert.equal(line.owned[0].reward, 5);
+  assert.match(line.owned[0].noteText, /LINE Pay\/街口/);
+  const jko = E.rankCards(DATA, ['cathay-shopee'], { ...q, payment: '街口支付' });
+  assert.equal(jko.owned[0].reward, 5);
+  // 直接刷卡、未達標：非商城2%預估，達標後3%只列條件式
+  const direct = E.rankCards(DATA, ['cathay-shopee'], { ...q, payment: '實體刷卡' });
+  assert.equal(direct.owned[0].rate, 2);
+  assert.equal(direct.owned[0].reward, 20);
+  assert.equal(direct.owned[0].potentialRate, 3);
+  assert.equal(direct.owned[0].conditionalUpsideReward, 10);
+  assert.equal(direct.owned[0].difficulty, '需達標');
+  // 商城未達標3%、達標後4%條件式
+  const mall = E.rankCards(DATA, ['cathay-shopee'], { ...q, keyword: '蝦皮商城', payment: '實體刷卡' });
+  assert.equal(mall.owned[0].rate, 3);
+  assert.equal(mall.owned[0].reward, 30);
+  assert.equal(mall.owned[0].potentialRate, 4);
+  // 單筆本身達3,000門檻：含本筆達標，計入達標趴數
+  const big = E.rankCards(DATA, ['cathay-shopee'], { ...q, keyword: '蝦皮商城', payment: '實體刷卡', amount: 3000 });
+  assert.equal(big.owned[0].rate, 4);
+  assert.equal(big.owned[0].reward, 120);
+  // 12月滿額登錄活動只在其他優惠，不進預估
+  assert.ok(direct.owned[0].otherOffers.some((o) => /12月滿額登錄/.test(o.name) && /1,500/.test(o.claim)));
+});
+
+test('資格判定：UniCard 餐飲券付款認列與累積門檻條件式顯示', () => {
+  const base = { keyword: '享鴨', category: '餐飲', country: 'TW', currency: 'TWD', date: '2026-12-14' };
+  // LINE Pay 不認列：5,000 不得加券150點，券移其他優惠
+  const line = E.rankCards(DATA, ['esun-unicard'], { ...base, payment: 'LINE Pay', amount: 5000 });
+  assert.equal(line.owned[0].coupon, null);
+  assert.equal(line.owned[0].conditionalCoupon, null);
+  assert.equal(line.owned[0].couponReward, 0);
+  assert.equal(line.owned[0].reward, 225); // UP選4.5%基本回饋，不含券150
+  assert.ok(line.owned[0].otherOffers.some((o) => o.name === '國內餐飲領券加碼'));
+  // 直接刷1,000未達累積門檻：券30點不計入，只顯示達標後加30
+  const small = E.rankCards(DATA, ['esun-unicard'], { ...base, payment: '實體刷卡', amount: 1000 });
+  assert.equal(small.owned[0].coupon, null);
+  assert.ok(small.owned[0].conditionalCoupon);
+  assert.equal(small.owned[0].conditionalCouponReward, 30);
+  assert.equal(small.owned[0].reward, 45);
+  assert.equal(small.owned[0].rate, 4.5);
+  assert.equal(small.owned[0].potentialRate, 7.5);
+  assert.equal(small.owned[0].difficulty, '需達標');
+  assert.ok(!small.owned[0].otherOffers.some((o) => o.name === '國內餐飲領券加碼'));
+  // 單筆5,000直接刷含本筆達標：計入券150點
+  const big = E.rankCards(DATA, ['esun-unicard'], { ...base, payment: '實體刷卡', amount: 5000 });
+  assert.ok(big.owned[0].coupon);
+  assert.equal(big.owned[0].couponReward, 150);
+  assert.equal(big.owned[0].reward, 225 + 150);
+});
+
+test('資格判定：Richart LINE Pay券幣別、逐筆捨去、Chill刷排除街口', () => {
+  const base = { keyword: '', category: '一般消費', payment: 'LINE Pay', country: 'TW', date: '2026-12-14' };
+  const twd = E.rankCards(DATA, ['taishin-richart'], { ...base, amount: 1000, currency: 'TWD' });
+  assert.equal(twd.owned[0].baseReward, 23);
+  assert.equal(twd.owned[0].couponReward, 15);
+  assert.equal(twd.owned[0].reward, 38);
+  // USD 不加碼
+  const usd = E.rankCards(DATA, ['taishin-richart'], { ...base, amount: 1000, currency: 'USD' });
+  assert.equal(usd.owned[0].coupon, null);
+  assert.equal(usd.owned[0].couponReward, 0);
+  assert.equal(usd.owned[0].reward, 23);
+  // NT$110 券加碼逐筆無條件捨去：1.65 -> 1點（非2點）；基本2.53 -> 2點
+  const small = E.rankCards(DATA, ['taishin-richart'], { ...base, amount: 110, currency: 'TWD' });
+  assert.equal(small.owned[0].couponReward, 1);
+  assert.equal(small.owned[0].baseReward, 2);
+  assert.equal(small.owned[0].reward, 3);
+  // 券條件文字齊全
+  const note = twd.owned[0].coupon.note + twd.owned[0].coupon.claim;
+  for (const t of ['Richart Life', '自扣', 'LINE官方帳號', '250,000', '500']) assert.ok(note.includes(t), t);
+  // 50嵐 + 街口不得套 Chill刷10%
+  const chill = E.rankCards(DATA, ['taishin-richart'],
+    { keyword: '50嵐', category: '餐飲', payment: '街口支付', amount: 1000, country: 'TW', currency: 'TWD', date: '2026-12-14' });
+  assert.ok(chill.owned[0].rate < 10);
+  const chillLine = E.rankCards(DATA, ['taishin-richart'],
+    { keyword: '50嵐', category: '餐飲', payment: 'LINE Pay', amount: 1000, country: 'TW', currency: 'TWD', date: '2026-12-14' });
+  assert.equal(chillLine.owned[0].rate, 10);
+});
+
+test('條件式加碼泛化：DAWAY滿額券單筆門檻、CUBE券、保費新戶券不預先計入', () => {
+  // DAWAY 單筆滿10,000為查詢已知條件，計入現折300；外送平台排除
+  const daway = E.rankCards(DATA, ['sinopac-daway'],
+    { keyword: '', category: '一般消費', payment: 'LINE Pay', amount: 10000, country: 'TW', date: '2026-12-14' });
+  assert.equal(daway.owned[0].couponReward, 300);
+  const dawayFood = E.rankCards(DATA, ['sinopac-daway'],
+    { keyword: 'foodpanda', category: '外送', payment: 'LINE Pay', amount: 10000, country: 'TW', date: '2026-12-14' });
+  assert.equal(dawayFood.owned[0].couponReward, 0);
+  // 保費新戶資格未知：+6%只條件式顯示，不進預估
+  const premium = E.rankCards(DATA, ['taishin-richart'],
+    { keyword: '保費', category: '保費', payment: '實體刷卡', amount: 20000, country: 'TW', currency: 'TWD', date: '2026-12-14' });
+  assert.equal(premium.owned[0].coupon, null);
+  assert.ok(premium.owned[0].conditionalCoupon);
+  assert.equal(premium.owned[0].conditionalCouponReward, 500); // 上限500
+  assert.equal(premium.owned[0].reward, 260); // 1.3%基本
+});
+
+test('搜尋別名與正規化：同品牌不同寫法命中同一規則', () => {
+  assert.equal(E.guessCategory('Shopee', DATA), '網購');
+  assert.equal(E.guessCategory('蝦皮', DATA), '網購');
+  assert.equal(E.guessCategory('FamilyMart', DATA), '超商');
+  assert.equal(E.guessCategory('全家', DATA), '超商');
+  assert.equal(E.guessCategory('五十嵐', DATA), '餐飲');
+  assert.equal(E.guessCategory('50嵐', DATA), '餐飲');
+  assert.equal(E.guessCategory('ubereats', DATA), '外送');
+  assert.equal(E.guessCategory('Uber Eats', DATA), '外送');
+  assert.equal(E.guessCategory('uber', DATA), '交通');
+  assert.equal(E.guessPayment('ＬＩＮＥ　Ｐａｙ', DATA), 'LINE Pay');
+  assert.equal(E.guessPayment('linepay', DATA), 'LINE Pay');
+  assert.equal(E.guessCategory('小七', DATA), '超商');
+  assert.equal(E.guessCategory('PX Mart', DATA), '超市量販');
+  assert.equal(E.guessCategory('熊貓', DATA), '外送');
+  assert.equal(E.guessCategory('網飛', DATA), '影音訂閱');
+  assert.equal(E.guessCategory('好市多', DATA), E.guessCategory('Costco', DATA));
+  assert.equal(E.guessCategory('Starbucks', DATA), '餐飲');
+  assert.equal(E.guessCategory('KFC', DATA), '餐飲');
+  assert.equal(E.guessCategory('Watsons', DATA), '藥妝');
+  assert.equal(E.guessCategory('Donki', DATA), '藥妝');
+  // 商家比對同規則：Shopee 命中蝦皮卡、五十嵐命中 Chill刷、FamilyMart 命中超商規則
+  const shopeeEn = E.rankCards(DATA, ['cathay-shopee'],
+    { keyword: 'Shopee', amount: 1000, payment: '實體刷卡', country: 'TW', date: '2026-12-14' });
+  const shopeeZh = E.rankCards(DATA, ['cathay-shopee'],
+    { keyword: '蝦皮', amount: 1000, payment: '實體刷卡', country: 'TW', date: '2026-12-14' });
+  assert.equal(shopeeEn.query.category, '網購');
+  assert.equal(shopeeEn.owned[0].reward, shopeeZh.owned[0].reward);
+  const tea = E.rankCards(DATA, ['taishin-richart'],
+    { keyword: '五十嵐', amount: 1000, payment: '實體刷卡', country: 'TW', date: '2026-12-14' });
+  assert.equal(tea.owned[0].rate, 10);
+  const fm = E.rankCards(DATA, [], { keyword: 'FamilyMart', amount: 500, payment: '實體刷卡', country: 'TW', date: '2026-12-14' });
+  assert.equal(fm.query.category, '超商');
+  const fullWidth = E.rankCards(DATA, [], { keyword: 'ＬＩＮＥ　Ｐａｙ', amount: 1000, country: 'TW', date: '2026-12-14' });
+  assert.equal(fullWidth.query.payment, 'LINE Pay');
 });
