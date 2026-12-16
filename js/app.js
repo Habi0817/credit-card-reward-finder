@@ -359,11 +359,11 @@
       : fixedExhausted ? `<div class="coupon-note exhausted-note">${ic('ticket')}<span><strong>現折券已用完：${esc(fixedExhausted.name || 'App優惠券')}</strong>（${fixedExhausted.thresholdAmount ? `單筆滿 ${money(fixedExhausted.thresholdAmount)} ` : ''}現折 ${money(r.exhaustedCouponReward)}；${esc(fixedExhausted.statusNote || '券已用完')}，未計入預估與排名）${fixedExhausted.validity ? `<br>效期：${esc(fixedExhausted.validity)}` : ''}${fixedExhausted.note ? `<br>${esc(fixedExhausted.note)}` : ''}</span></div>`
       : `<div class="coupon-note exhausted-note">${ic('ticket')}<span><strong>加碼券已用完：${esc(exhaustedCoupon.name || 'App優惠券')} +${exhaustedCoupon.boost}%</strong>（${esc(exhaustedCoupon.statusNote || '券已用完')}，未計入預估與排名）${exhaustedCoupon.validity ? `<br>效期：${esc(exhaustedCoupon.validity)}` : ''}${exhaustedCoupon.note ? `<br>${esc(exhaustedCoupon.note)}` : ''}</span></div>`;
     // 資格前提（綁定/自扣/等級）：資格未知為條件估算，警示 chip 直接放在回饋金額旁，
-    // 不用展開備註就能判斷（如 foodpanda 須綁定有效 pandapay，否則 0 點，基本1%亦然）
+    // 不用展開備註就能判斷（如 foodpanda 須綁定有效 pandapay 才能入帳至錢包，基本1%亦然）
     const prereq = (!expired && !r.zeroReward)
       ? (r.prerequisite || rule.prerequisite || c.prerequisite || null) : null;
     const prereqChip = prereq
-      ? `<span class="prereq-chip${prereq.kind === 'zero' ? ' zero' : ''}" role="note">${ic('alert')}<span>${esc(prereq.failText || prereq.label || '')}</span></span>` : '';
+      ? `<span class="prereq-chip${prereq.kind === 'zero' ? ' zero' : ''}" role="note">${ic('alert')}<span>${esc(prereq.chipText || prereq.failText || prereq.label || '')}</span></span>` : '';
     const rewardLabel = prereq
       ? (overseas ? '條件估算淨回饋（扣手續費）' : '條件估算回饋')
       : (overseas ? '淨回饋（扣手續費）' : '預估回饋');

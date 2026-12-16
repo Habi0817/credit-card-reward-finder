@@ -511,7 +511,7 @@
       const fxFee = Math.round((query.amount || 0) * fxFeeRate / 100);
       // 資格前提（綁定/自扣/等級）：資格未知時金額照列參與排名，但標示條件估算，
       // failText 須顯示在金額旁並寫入適用條件，不得只藏在卡片備註（如 foodpanda 基本1%
-      // 亦須綁定有效 pandapay，否則 0 點）。日後使用者填資格時以 prerequisite.id/state 判定。
+      // 亦須綁定有效 pandapay 才能入帳至錢包）。日後使用者填資格時以 prerequisite.id/state 判定。
       const prereq = prerequisiteOf(card, rule);
       const diff = difficultyOf(prereq && !rule.prerequisite
         ? Object.assign({}, rule, { prerequisite: prereq }) : rule, query);

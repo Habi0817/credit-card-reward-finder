@@ -915,20 +915,25 @@ test('資格前提 prerequisite：foodpanda 基本1%亦須綁定 pandapay，條�
   assert.equal(ue.reward, 10);
   assert.equal(ue.prerequisite.kind, 'zero');
   assert.equal(ue.prerequisite.id, 'pandapay-binding');
-  assert.equal(ue.prerequisite.failText, '須綁定有效 pandapay，否則 0 點');
+  assert.equal(ue.prerequisite.label, '須綁定有效 pandapay 才能入帳至錢包');
+  assert.equal(ue.prerequisite.chipText, '須綁定有效 pandapay 才能入帳至錢包');
+  assert.equal(ue.prerequisite.failText, '須綁定有效 pandapay 才能入帳至錢包；未綁定前回饋胖達幣先留存於中信 foodpanda 聯名卡帳戶，有效期限一年，一年內未完成綁定即失效且不補發；pandapay 錢包失效將無法累積胖達幣回饋');
+  assert.doesNotMatch(ue.prerequisite.chipText, /否則 0 點/);
   assert.equal(ue.prerequisiteState, 'unknown');
   assert.equal(ue.conditionalEstimate, true);
   assert.equal(ue.difficulty, '需綁定');
-  assert.ok(ue.conditionsText.startsWith('須綁定有效 pandapay，否則 0 點'),
+  assert.ok(ue.conditionsText.startsWith('須綁定有效 pandapay 才能入帳至錢包；未綁定前回饋胖達幣先留存於中信 foodpanda 聯名卡帳戶，有效期限一年，一年內未完成綁定即失效且不補發；pandapay 錢包失效將無法累積胖達幣回饋'),
     '適用條件最前須寫前提，不得只藏在卡片備註：' + ue.conditionsText);
   // foodpanda NT$288：5%估14，難度需達標（更難者勝）但前提仍在
   const fp = E.rankCards(DATA, ['ctbc-foodpanda'],
     q('foodpanda', '外送', 288, '2026-12-16')).owned[0];
   assert.equal(fp.reward, 14);
   assert.equal(fp.difficulty, '需達標');
-  assert.equal(fp.prerequisite.failText, '須綁定有效 pandapay，否則 0 點');
+  assert.equal(fp.prerequisite.chipText, '須綁定有效 pandapay 才能入帳至錢包');
+  assert.equal(fp.prerequisite.failText, '須綁定有效 pandapay 才能入帳至錢包；未綁定前回饋胖達幣先留存於中信 foodpanda 聯名卡帳戶，有效期限一年，一年內未完成綁定即失效且不補發；pandapay 錢包失效將無法累積胖達幣回饋');
   assert.equal(fp.conditionalEstimate, true);
-  assert.ok(fp.conditionsText.includes('須綁定有效 pandapay，否則 0 點'));
+  assert.ok(fp.conditionsText.includes('須綁定有效 pandapay 才能入帳至錢包；未綁定前回饋胖達幣先留存於中信 foodpanda 聯名卡帳戶，有效期限一年，一年內未完成綁定即失效且不補發；pandapay 錢包失效將無法累積胖達幣回饋'));
+  assert.doesNotMatch(fp.conditionsText, /否則 0 點/);
   // 到期行為不變：2027-01-01 基本亦到期，估0待確認、不掛前提 chip
   const exp = E.rankCards(DATA, ['ctbc-foodpanda'],
     q('Uber Eats', '外送', 1000, '2027-01-01')).owned[0];
