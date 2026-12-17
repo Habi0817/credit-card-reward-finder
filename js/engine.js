@@ -149,6 +149,9 @@
     const paymentRuleHit = cats.includes('行動支付') && isMobilePayment(q.payment) &&
       paymentMatches(rule, q.payment) &&
       !(rule.excludePayments && rule.excludePayments.includes(q.payment));
+    // 已退出方案的通路（rule.excludeMerchants）：關鍵字命中即不適用，不得被類別規則誤命中
+    if (kw && Array.isArray(rule.excludeMerchants) && rule.excludeMerchants.length &&
+        rule.excludeMerchants.some((m) => containsEither(kw, norm(m)))) return false;
     const catOk = cats.includes('*') || (q.category && cats.includes(q.category)) || merchantHit || paymentRuleHit;
     if (!catOk) return false;
     // 商家限定規則（如威秀6折、foodpanda平台）必須命中商家關鍵字，僅類別相同不適用

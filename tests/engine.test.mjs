@@ -980,3 +980,48 @@ test('資格前提 sweep：降級型（自扣/等級）標條件估算與需綁�
   assert.equal(easy.owned[1].difficulty, '需綁定');
   assert.equal(easy.owned[1].conditionalEstimate, true);
 });
+
+test('CUBE 2027上半年：通路歸屬依日期分段，跨年不標到期', () => {
+  const q = (keyword, category, date, payment) => E.rankCards(DATA, ['cathay-cube'],
+    { keyword, category, amount: 1000, payment: payment || '實體刷卡', country: 'TW', date }).owned[0];
+  const cube = DATA.cards.find((c) => c.id === 'cathay-cube');
+  assert.equal(cube.benefitExpiry, '2027-06-30');
+  assert.equal(cube.verifiedAt, '2026-12-17');
+  assert.doesNotMatch(cube.note, /尚未公告/);
+  assert.match(cube.note, /2027\/3\/1起降為額度＋20萬元/);
+  // 全聯：2026 集精選；2027 改全支付（限全支付/PX Pay綁卡），直接刷卡不再2%
+  assert.equal(q('全聯', '超市量販', '2026-12-31').rule.plan, '集精選');
+  assert.equal(q('全聯', '超市量販', '2026-12-31', 'PX Pay').rule.plan, '集精選');
+  assert.equal(q('全聯', '超市量販', '2027-01-01', 'PX Pay').rule.plan, '全支付');
+  assert.equal(q('全聯', '超市量販', '2027-01-01', '全支付').rate, 2);
+  assert.equal(q('全聯', '超市量販', '2027-01-01').rate, 0.3);
+  // 7-ELEVEN：2026 集精選；2027 台塑家；OPEN錢包10%活動2026年底結束
+  assert.equal(q('7-ELEVEN', '超商', '2026-12-31').rule.plan, '集精選');
+  assert.equal(q('7-ELEVEN', '超商', '2027-01-01').rule.plan, '台塑家');
+  assert.equal(q('7-ELEVEN', '超商', '2027-01-01').rate, 2);
+  assert.notEqual(q('7-ELEVEN', '超商', '2027-01-01', 'OPEN錢包').rate, 10);
+  // 全家兩期皆2%（2027集精選仍含全家）
+  assert.equal(q('全家', '超商', '2027-01-01').rate, 2);
+  // 淘寶/天貓：2026玩數位3.3%，2027退出不得被網購類別誤命中
+  assert.equal(q('淘寶', '網購', '2026-12-31').rate, 3.3);
+  assert.equal(q('淘寶', '網購', '2027-01-01').rate, 0.3);
+  assert.equal(q('天貓', '網購', '2027-01-01').rate, 0.3);
+  assert.equal(q('蝦皮', '網購', '2027-01-01').rule.plan, '玩數位');
+  // IKEA/萬家福：2026集精選2%（非樂饗購百貨3.3%），2027退出
+  assert.equal(q('IKEA', '百貨', '2026-12-31').rule.plan, '集精選');
+  assert.equal(q('IKEA', '百貨', '2026-12-31').rate, 2);
+  assert.equal(q('IKEA', '百貨', '2027-01-01').rate, 0.3);
+  assert.equal(q('萬家福', '超市量販', '2027-01-01').rate, 0.3);
+  assert.equal(q('LOPIA', '超市量販', '2027-01-01').rule.plan, '集精選');
+  // Booking.com 2027退出趣旅行，Agoda仍在
+  assert.equal(q('Booking.com', '旅遊訂房', '2026-12-31').rate, 3.3);
+  assert.equal(q('Booking.com', '旅遊訂房', '2027-01-01').rate, 0.3);
+  assert.equal(q('Agoda', '旅遊訂房', '2027-01-01').rule.plan, '趣旅行');
+  // 2027-01-01 不標到期/待確認，Level前提與費率不變，固定回饋延續
+  const dining = q('享鴨', '餐飲', '2027-01-01');
+  assert.equal(dining.expired, false);
+  assert.equal(dining.rate, 3.3);
+  assert.match(dining.prerequisite.failText, /Level 3/);
+  assert.match(dining.conditionsText, /額度＋20萬元/);
+  assert.equal(q('', '一般消費', '2027-01-01').rate, 1.2);
+});
