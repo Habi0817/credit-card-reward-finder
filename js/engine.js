@@ -149,9 +149,12 @@
     const paymentRuleHit = cats.includes('行動支付') && isMobilePayment(q.payment) &&
       paymentMatches(rule, q.payment) &&
       !(rule.excludePayments && rule.excludePayments.includes(q.payment));
-    // 已退出方案的通路（rule.excludeMerchants）：關鍵字命中即不適用，不得被類別規則誤命中
+    // 已退出方案的通路（rule.excludeMerchants）：關鍵字命中即不適用，不得被類別規則誤命中。
+    // 比對須避免後綴誤判：「全聯」不得命中排除清單的「大全聯」（全聯 PX Pay 仍適用全支付方案），
+    // 故只接受關鍵字包含商家名，或關鍵字為商家名前綴且僅少一字（如「淘」→「淘寶」）。
     if (kw && Array.isArray(rule.excludeMerchants) && rule.excludeMerchants.length &&
-        rule.excludeMerchants.some((m) => containsEither(kw, norm(m)))) return false;
+        rule.excludeMerchants.some((m) => { const nm = norm(m);
+          return kw.includes(nm) || (nm.startsWith(kw) && nm.length - kw.length <= 1); })) return false;
     const catOk = cats.includes('*') || (q.category && cats.includes(q.category)) || merchantHit || paymentRuleHit;
     if (!catOk) return false;
     // 商家限定規則（如威秀6折、foodpanda平台）必須命中商家關鍵字，僅類別相同不適用
@@ -389,20 +392,29 @@
     return Number(rate) || 0;
   }
 
-  // 全額排除：card.zeroReward = {payments:[...], merchants:[...](選填), note}
-  // 指定付款方式（且商家範圍符合時）不列入回饋計算，回饋為 0，不得退回一般消費基本回饋
-  // （如國泰蝦皮聯名卡於蝦皮站內以 LINE Pay/街口等非聯名卡直接付款，蝦幣回饋為 0）。
+  // 全額排除：card.zeroReward = {payments:[...], merchants:[...](選填), note, validFrom/validUntil(選填)}
+  // 或多筆陣列 [{...}, {...}]（如 CUBE 全聯/大全聯商家×付款組合不同）。
+  // 指定付款方式（且商家範圍與日期符合時）不列入回饋計算，回饋為 0，不得退回一般消費基本回饋
+  // （如國泰蝦皮聯名卡於蝦皮站內以 LINE Pay/街口等非聯名卡直接付款，蝦幣回饋為 0；
+  // CUBE 2027 全聯/大全聯排除一般消費，未以全支付（全聯亦可 PX Pay）綁卡為 0，不得估 0.3%）。
   // merchants 省略表示所有商家皆適用。回傳 note 文字，不適用時回傳 null。
   function zeroRewardOf(card, q) {
-    const z = card && card.zeroReward;
-    if (!z || !Array.isArray(z.payments) || !z.payments.length) return null;
+    const list = card && card.zeroReward
+      ? (Array.isArray(card.zeroReward) ? card.zeroReward : [card.zeroReward]) : [];
     const query = q || {};
-    if (!query.payment || !z.payments.includes(query.payment)) return null;
-    if (Array.isArray(z.merchants) && z.merchants.length) {
-      const kw = norm(query.keyword);
-      if (!kw || !z.merchants.some((m) => kw.includes(norm(m)))) return null;
+    const refDate = /^\d{4}-\d{2}-\d{2}/.test(query.date || '') ? query.date : todayISO();
+    for (const z of list) {
+      if (!z || !Array.isArray(z.payments) || !z.payments.length) continue;
+      if (!query.payment || !z.payments.includes(query.payment)) continue;
+      if (z.validFrom && refDate < z.validFrom) continue;
+      if (z.validUntil && refDate > z.validUntil) continue;
+      if (Array.isArray(z.merchants) && z.merchants.length) {
+        const kw = norm(query.keyword);
+        if (!kw || !z.merchants.some((m) => kw.includes(norm(m)))) continue;
+      }
+      return z.note || (query.payment + ' 不列入回饋計算');
     }
-    return z.note || (query.payment + ' 不列入回饋計算');
+    return null;
   }
 
   // 一般消費基本規則：類別不限、無商家/付款方式/金額門檻限制。權益到期後加碼移出預估，
@@ -681,14 +693,24 @@
     });
   }
 
-  // 國內機場接送查詢（僅已登錄卡）
+  // 國內機場接送查詢（僅已登錄卡）：必須以「機場 × 城市」配對比對（transfer.routes），
+  // 不得把機場清單與城市清單各自獨立比對，否則高雄機場×台北市會誤判免費、
+  // 高雄機場×台南市反而漏掉。無 routes 的舊資料才退回扁平清單比對。
+  // 「其他縣市（可能加價）」維持顯示（超出限定區域可能加價，條件欄須註明）。
   function searchTransfer(data, ownedIds, filters) {
     const f = filters || {};
     const ownedSet = new Set(ownedIds || []);
     return data.cards.filter((c) => ownedSet.has(c.id) && c.transfer).filter((c) => {
       const t = c.transfer;
-      if (f.airport && !t.airports.includes(f.airport)) return false;
-      if (f.city && !t.cities.includes(f.city) && !f.city.startsWith('其他')) return false;
+      const otherCity = !!(f.city && f.city.startsWith('其他'));
+      if (t.routes && typeof t.routes === 'object') {
+        if (f.airport && f.city && !otherCity) return (t.routes[f.airport] || []).includes(f.city);
+        if (f.airport) return Object.prototype.hasOwnProperty.call(t.routes, f.airport);
+        if (f.city && !otherCity) return Object.values(t.routes).some((cs) => cs.includes(f.city));
+        return true;
+      }
+      if (f.airport && !(t.airports || []).includes(f.airport)) return false;
+      if (f.city && !(t.cities || []).includes(f.city) && !otherCity) return false;
       return true;
     });
   }

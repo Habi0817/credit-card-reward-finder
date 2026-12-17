@@ -940,12 +940,13 @@
     if (airportTab === 'lounge') renderLounge(); else renderTransfer();
   }
 
-  function benefitCard(c, rows) {
+  function benefitCard(c, rows, expiryOverride) {
+    const expiry = expiryOverride || c.benefitExpiry;
     return `<article class="card-item">
       <div class="result-head">
         <span class="owned-dot" style="${bankStyle(c.bank)}" aria-hidden="true"></span>
         <div class="result-title"><div class="card-title">${esc(c.bank)} ${esc(c.name)}</div>
-        <div class="bank-line"><span>權益到期 ${esc(c.benefitExpiry)}</span>${expiryTag(c)}</div></div>
+        <div class="bank-line"><span>權益到期 ${esc(expiry)}</span>${expiryOverride ? '' : expiryTag(c)}</div></div>
       </div>
       <dl class="cond">${rows.map(([k, v]) => `<div class="cond-row"><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
       <div class="card-foot">
@@ -1025,14 +1026,19 @@
       document.getElementById('transferResults').innerHTML = list.length
         ? `<div class="result-list">${list.map((c) => {
             const t = c.transfer;
+            // 接送區域以「機場 × 城市」配對呈現，避免誤以為任一機場皆可接送任一城市
+            const routeText = t.routes
+              ? Object.entries(t.routes).map(([a, cs]) => a + '：' + cs.join('、')).join('；')
+              : t.cities.join('、');
             return benefitCard(c, [
               ['免費次數', t.timesPerYear + ' 次／年（單程接或送）'],
               ['適用機場', t.airports.join('、')],
-              ['接送區域', t.cities.join('、') + '（限定區域，超出加價）'],
+              ['接送區域', routeText + '（限定區域，超出加價）'],
+              ...(t.validUntil ? [['接送效期', '至 ' + t.validUntil]] : []),
               ['消費門檻', t.threshold],
               ['條件', t.conditions],
               ['使用方式', t.howTo + '（建議出發前數日預約，連假更早）']
-            ]);
+            ], t.validUntil);
           }).join('')}</div>`
         : emptyState('car', '目前信用卡無可使用優惠',
             '您登錄的卡片在此機場／城市沒有免費接送權益。', null, null);

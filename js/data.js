@@ -13,7 +13,9 @@
    coupon.fixedReward: 固定金額現折（非百分比，不得換算成加碼趴數）；coupon.thresholdAmount: 單筆/累積門檻，未達時條件式顯示不計入。
    coupon.status: 券量狀態（省略=available可領計入；unconfirmed=未確認，條件式顯示「有可用券時」不計入；exhausted=已用完，不計入預估與排名），
    搭配 statusNote/statusCheckedAt（依據與查證日）、statusFrom/statusUntil（狀態適用期間）。僅在有公告證據時才標 exhausted，不得臆測額滿。
-   card.zeroReward: {payments, merchants(選填), note} 指定付款方式不列入回饋計算，回饋為0，不得退回一般基本回饋。
+   card.zeroReward: {payments, merchants(選填), note, validFrom/validUntil(選填)} 或多筆陣列，指定付款方式不列入回饋計算，回饋為0，不得退回一般基本回饋。
+   card.transfer.routes: {機場:[接送城市]} 機場接送必須以「機場×城市」配對比對，不得用 airports/cities 扁平清單各自比對
+   （如滙豐旅人高雄機場涵蓋台南市、高雄市，不含台北市）；transfer.validUntil 為接送權益效期（與卡片 benefitExpiry 不同時以此顯示）。
    rule.prerequisite（或 card.prerequisite）: {id, kind:'zero'|'tier', label, chipText(選填，金額旁短警示), failText, state:'unknown'} 資格前提。
    kind zero = 未滿足最終無法取得回饋（如 foodpanda 須綁定有效 pandapay 才能入帳至錢包，未綁定前點數留存一年、逾期未綁定失效，須有條款證據）；
    kind tier = 未滿足降為較低趴數（自扣/等級/電子帳單等，failText 須寫明降級後趴數或不適用範圍）。
@@ -136,7 +138,11 @@
           {plan:'一般消費',rate:1,cap:null,categories:['*'],countries:['*'],prerequisite:{id:'esun-ebill-autodebit',kind:'tier',label:'須帳單 e 化＋玉山帳戶自扣',failText:'須帳單 e 化＋玉山台幣帳戶自扣，僅 e 化為 0.3%',state:'unknown'},conditions:'需帳單e化＋玉山台幣帳戶自動扣繳；僅e化為0.3%'}
         ], lounge:null, transfer:null },
       { id:'cathay-cube', bank:'國泰世華銀行', name:'CUBE卡', rewardType:'小樹點（1點=1元）', benefitExpiry:'2027-06-30', verifiedAt:'2026-12-17', annualFee:1800, annualFeeNote:'首年免年費；次年申辦電子帳單、年消費滿NT$180,000或正卡年消費滿12次即免年費',
-        officialUrl:'https://www.cathay-cube.com.tw/', note:'CUBE App 每日切換方案；玩數位/樂饗購/趣旅行 Level 2（App繳卡費/自扣）3%、Level 3（財管貴賓）3.3%、Level 1 為2%，集精選/全支付/台塑家不分等級2%，本工具以最高3.3%估算。綁第三方錢包多不適用指定回饋（全支付方案限全支付/PX Pay綁卡）。2027上半年權益（2027/1/1~6/30）回饋率不變、通路調整：全聯改歸全支付（限全支付或PX Pay綁CUBE卡）、7-ELEVEN改歸台塑家、淘寶/天貓退出玩數位、IKEA/萬家福退出集精選、Booking.com/Airbnb退出趣旅行。每月指定消費優惠上限為消費日信用額度＋50萬元，2027/3/1起降為額度＋20萬元，超出部分一般消費0.3%。CUBE美食家（Level 2/3，月月美食家/大美食家）延續至2027/12/31。2027/1/1起小樹點換哩程比例調整（長榮380點、亞洲萬里通390點、華航1,000點換1,000哩）。',
+        officialUrl:'https://www.cathay-cube.com.tw/', note:'CUBE App 每日切換方案；玩數位/樂饗購/趣旅行 Level 2（App繳卡費/自扣）3%、Level 3（財管貴賓）3.3%、Level 1 為2%，集精選/全支付/台塑家不分等級2%，本工具以最高3.3%估算。綁第三方錢包多不適用指定回饋（全支付方案限全支付/PX Pay綁卡）。2027上半年權益（2027/1/1~6/30）回饋率不變、通路調整：全聯改歸全支付（限全支付或PX Pay綁CUBE卡）、7-ELEVEN改歸台塑家、淘寶/天貓退出玩數位、IKEA/萬家福退出集精選、Booking.com/Airbnb退出趣旅行。每月指定消費優惠上限為消費日信用額度＋50萬元，2027/3/1起降為額度＋20萬元，超出部分一般消費0.3%。CUBE美食家（Level 2/3，月月美食家/大美食家）延續至2027/12/31。2027/1/1起小樹點換哩程比例調整（長榮380點、亞洲萬里通390點、華航1,000點換1,000哩）。全聯/大全聯排除一般消費回饋（無0.3%基本回饋），2027起須切換全支付方案並以全支付綁卡（全聯亦可PX Pay，大全聯限全支付）才有2%。',
+        zeroReward:[
+          {validFrom:'2027-01-01',payments:['PX Pay'],merchants:['大全聯'],note:'大全聯限以全支付綁CUBE卡並切換全支付方案才有2%，PX Pay不適用；且全聯/大全聯排除一般消費回饋，無0.3%基本回饋'},
+          {validFrom:'2027-01-01',payments:['實體刷卡','LINE Pay','街口支付','icash Pay','iPASS MONEY','悠遊付','台灣Pay','Pi拍錢包','全盈+PAY','橘子支付','歐付寶','Apple Pay','Google Pay','Samsung Pay','Garmin Pay','台新Pay','玉山Wallet','王品瘋Pay','FamiPay','OPEN錢包','HiPay','中油Pay','PayPay','Alipay支付寶','WeChat Pay微信支付'],merchants:['全聯'],note:'全聯/大全聯排除一般消費回饋（無0.3%基本回饋）：2027起須切換全支付方案並以全支付綁CUBE卡（全聯亦可PX Pay、大全聯限全支付）才有2%'}
+        ],
         rules:[
           {plan:'OPEN錢包綁卡回饋',merchantOnly:true,validUntil:'2026-12-31',rate:10,cap:80,categories:['超商'],merchants:['7-ELEVEN','7-11','統一超商'],payments:['OPEN錢包'],countries:['TW'],minAmount:300,conditions:'2026/10/1~12/31 OPEN錢包綁本行信用卡於7-ELEVEN/統一集團指定通路單筆滿300元享10% OPENPOINT，每人每月上限80點，限量額滿為止'},
           {plan:'玩數位',merchantOnly:true,validUntil:'2026-12-31',rate:3.3,cap:null,categories:['網購'],merchants:['小樹購'],countries:['TW'],prerequisite:{id:'cube-level3',kind:'tier',label:'須 CUBE Level 3',failText:'3.3% 須 CUBE Level 3（財管貴賓），Level 2 為 3%、Level 1 為 2%',state:'unknown'},conditions:'小樹購雙12限定：CUBE App領「雙12限時加碼7%」券後刷CUBE卡指定消費再加碼7%（合計最高10.3%），加碼上限700點，領券後消費才計入（2026/12/1~12/31）',coupon:{name:'雙12限時加碼7%券',boost:7,cap:700,excludeMerchants:['電子票券'],validFrom:'2026-12-01',validUntil:'2026-12-31',validity:'2026/12/1~12/31',claim:'CUBE App領取「雙12限時加碼7%」優惠券',note:'排除小樹購電子票券商品訂單；加碼上限700點'}},
@@ -145,16 +151,18 @@
           {plan:'玩數位',difficulty:'需切換',validFrom:'2027-01-01',excludePayments:['LINE Pay','街口支付','全支付','icash Pay','iPASS MONEY','悠遊付','台灣Pay','Pi拍錢包','全盈+PAY','橘子支付','歐付寶','Garmin Pay','玉山Wallet','PX Pay','FamiPay','OPEN錢包','HiPay','中油Pay','PayPay','Alipay支付寶','WeChat Pay微信支付'],excludeMerchants:['淘寶','天貓'],rate:3.3,cap:null,categories:['網購','影音訂閱'],merchants:['蝦皮','momo','PChome','酷澎','小樹購','Netflix','Spotify','ChatGPT'],countries:['TW','OVERSEAS'],prerequisite:{id:'cube-level3',kind:'tier',label:'須 CUBE Level 3',failText:'3.3% 須 CUBE Level 3（財管貴賓），Level 2 為 3%、Level 1 為 2%',state:'unknown'},conditions:'2027上半年指定電商與訂閱：蝦皮/momo/PChome/小樹購、酷澎（國際電商僅酷澎，淘寶/天貓2027起退出）、串流與AI工具；訂閱扣款當天須切在此方案。每月指定消費優惠上限為消費日信用額度＋50萬元，2027/3/1起降為額度＋20萬元，超出部分一般消費0.3%'},
           {plan:'趣旅行',difficulty:'需切換',validUntil:'2026-12-31',excludePayments:['LINE Pay','街口支付','全支付','icash Pay','iPASS MONEY','悠遊付','台灣Pay','Pi拍錢包','全盈+PAY','橘子支付','歐付寶','Garmin Pay','玉山Wallet','PX Pay','FamiPay','OPEN錢包','HiPay','中油Pay','PayPay','Alipay支付寶','WeChat Pay微信支付'],rate:3.3,cap:null,categories:['旅遊訂房','交通','海外消費','日本消費'],countries:['TW','OVERSEAS','JP'],prerequisite:{id:'cube-level3',kind:'tier',label:'須 CUBE Level 3',failText:'3.3% 須 CUBE Level 3（財管貴賓），Level 2 為 3%、Level 1 為 2%',state:'unknown'},conditions:'海外實體、航空官網、訂房平台、高鐵/Uber等指定通路。每月指定消費優惠上限為消費日信用額度＋50萬元，2027/3/1起降為額度＋20萬元，超出部分一般消費0.3%'},
           {plan:'趣旅行',difficulty:'需切換',validFrom:'2027-01-01',excludePayments:['LINE Pay','街口支付','全支付','icash Pay','iPASS MONEY','悠遊付','台灣Pay','Pi拍錢包','全盈+PAY','橘子支付','歐付寶','Garmin Pay','玉山Wallet','PX Pay','FamiPay','OPEN錢包','HiPay','中油Pay','PayPay','Alipay支付寶','WeChat Pay微信支付'],excludeMerchants:['Booking.com','Booking','Airbnb'],rate:3.3,cap:null,categories:['旅遊訂房','交通','海外消費','日本消費'],countries:['TW','OVERSEAS','JP'],prerequisite:{id:'cube-level3',kind:'tier',label:'須 CUBE Level 3',failText:'3.3% 須 CUBE Level 3（財管貴賓），Level 2 為 3%、Level 1 為 2%',state:'unknown'},conditions:'2027上半年：海外實體、指定航空官網、KKday/Klook/Agoda/Trip.com/易遊網、國內外指定飯店集團、指定交通（高鐵/Uber/Suica等）；Booking.com/Airbnb2027起退出，國內飯店限指定集團。每月指定消費優惠上限為消費日信用額度＋50萬元，2027/3/1起降為額度＋20萬元，超出部分一般消費0.3%'},
-          {plan:'集精選',difficulty:'需切換',validUntil:'2026-12-31',rate:2,cap:null,categories:['超商','超市量販'],merchants:['7-ELEVEN','7-11','統一超商','全家','全聯','大全聯','萬家福','LOPIA','IKEA','宜家','中油'],countries:['TW'],conditions:'2026指定超商/量販通路，各等級皆2%（含7-ELEVEN OPEN錢包、全家FamiPay、PX Pay店內消費；全支付須改切全支付方案）'},
+          {plan:'集精選',difficulty:'需切換',validUntil:'2026-12-31',excludePayments:['全支付'],rate:2,cap:null,categories:['超商','超市量販'],merchants:['7-ELEVEN','7-11','統一超商','全家','全聯','大全聯','萬家福','LOPIA','IKEA','宜家','中油'],countries:['TW'],conditions:'2026指定超商/量販通路，各等級皆2%（含7-ELEVEN OPEN錢包、全家FamiPay、PX Pay店內消費；全支付須改切全支付方案）'},
           {plan:'集精選',difficulty:'需切換',merchantOnly:true,validFrom:'2027-01-01',excludePayments:['LINE Pay','街口支付','全支付','icash Pay','iPASS MONEY','悠遊付','台灣Pay','Pi拍錢包','全盈+PAY','橘子支付','歐付寶','Garmin Pay','玉山Wallet','PX Pay','OPEN錢包','HiPay','中油Pay','PayPay','Alipay支付寶','WeChat Pay微信支付'],rate:2,cap:null,categories:['超商','超市量販','加油'],merchants:['全家','LOPIA','中油','U-POWER','EVOASIS','EVALUE','iCharging','車麻吉','uTagGo'],countries:['TW'],conditions:'2027上半年集精選2%：全家實體門市、LOPIA台灣、台灣中油直營站、指定充電/停車；7-ELEVEN改歸台塑家、全聯改歸全支付、IKEA/萬家福2027起退出。每月指定消費優惠上限為消費日信用額度＋50萬元，2027/3/1起降為額度＋20萬元，超出部分一般消費0.3%'},
           {plan:'台塑家',difficulty:'需切換',merchantOnly:true,validFrom:'2027-01-01',excludePayments:['LINE Pay','街口支付','全支付','icash Pay','iPASS MONEY','悠遊付','台灣Pay','Pi拍錢包','全盈+PAY','橘子支付','歐付寶','Garmin Pay','玉山Wallet','PX Pay','FamiPay','OPEN錢包','HiPay','中油Pay','PayPay','Alipay支付寶','WeChat Pay微信支付'],rate:2,cap:null,categories:['超商','加油'],merchants:['7-ELEVEN','7-11','統一超商','全家','萊爾富','台塑石油','台亞','福懋','統一速邁樂','台塑生醫','長庚生技','台塑蔬菜','台塑購物網'],countries:['TW'],conditions:'2027上半年台塑家2%：7-ELEVEN/全家/萊爾富實體門市、台塑/台亞/福懋/統一速邁樂加油站、台塑生醫/長庚生技/台塑蔬菜/台塑購物網；7-ELEVEN2027起改歸本方案。每月指定消費優惠上限為消費日信用額度＋50萬元，2027/3/1起降為額度＋20萬元，超出部分一般消費0.3%'},
           {plan:'全支付',difficulty:'需切換',validUntil:'2026-12-31',rate:2,cap:null,categories:['一般消費','超商','超市量販','餐飲'],payments:['全支付'],countries:['TW'],conditions:'以全支付付款之指定通路'},
-          {plan:'全支付',difficulty:'需切換',validFrom:'2027-01-01',rate:2,cap:null,categories:['一般消費','超商','超市量販','餐飲'],payments:['全支付','PX Pay'],countries:['TW'],conditions:'2027上半年全支付2%：全聯福利中心限以全支付或PX Pay綁CUBE卡、大全聯限全支付，及全支付國內合作通路；全聯2027起改歸本方案，集精選不再適用。每月指定消費優惠上限為消費日信用額度＋50萬元，2027/3/1起降為額度＋20萬元，超出部分一般消費0.3%'},
+          {plan:'全支付',difficulty:'需切換',merchantOnly:true,validFrom:'2027-01-01',excludeMerchants:['大全聯'],rate:2,cap:null,categories:['超市量販'],merchants:['全聯'],payments:['全支付','PX Pay'],countries:['TW'],conditions:'2027上半年全支付2%：全聯福利中心限以全支付或PX Pay綁CUBE卡；全聯2027起改歸本方案，集精選不再適用，且全聯排除一般消費回饋。每月指定消費優惠上限為消費日信用額度＋50萬元，2027/3/1起降為額度＋20萬元，超出部分一般消費0.3%'},
+          {plan:'全支付',difficulty:'需切換',merchantOnly:true,validFrom:'2027-01-01',rate:2,cap:null,categories:['超市量販'],merchants:['大全聯'],payments:['全支付'],countries:['TW'],conditions:'2027上半年全支付2%：大全聯限以全支付綁CUBE卡（PX Pay不適用）；大全聯排除一般消費回饋。每月指定消費優惠上限為消費日信用額度＋50萬元，2027/3/1起降為額度＋20萬元，超出部分一般消費0.3%'},
+          {plan:'全支付',difficulty:'需切換',validFrom:'2027-01-01',excludeMerchants:['全聯','大全聯'],rate:2,cap:null,categories:['一般消費','超商','超市量販','餐飲'],payments:['全支付'],countries:['TW'],conditions:'2027上半年全支付2%：全支付國內合作通路（全聯限全支付或PX Pay綁卡、大全聯限全支付，見商家規則）；全聯2027起改歸本方案，集精選不再適用。每月指定消費優惠上限為消費日信用額度＋50萬元，2027/3/1起降為額度＋20萬元，超出部分一般消費0.3%'},
           {plan:'固定回饋',difficulty:'無腦刷',validUntil:'2026-12-31',rate:2.5,cap:null,categories:['海外消費','日本消費'],countries:['OVERSEAS','JP'],conditions:'切入後鎖定至2026/12/31，免切換'},
-          {plan:'固定回饋',difficulty:'無腦刷',validUntil:'2026-12-31',rate:1.2,cap:null,categories:['一般消費'],countries:['TW'],conditions:'切入後鎖定至2026/12/31；超商、全聯等不適用'},
+          {plan:'固定回饋',difficulty:'無腦刷',validUntil:'2026-12-31',excludeMerchants:['全聯','大全聯'],rate:1.2,cap:null,categories:['一般消費'],countries:['TW'],conditions:'切入後鎖定至2026/12/31；全聯/大全聯排除一般消費，不適用'},
           {plan:'固定回饋',difficulty:'無腦刷',validFrom:'2027-01-01',rate:2.5,cap:null,categories:['海外消費','日本消費'],countries:['OVERSEAS','JP'],conditions:'2027/1/1~6/30切入後鎖定至2027/6/30，免切換；期間僅一次切進/切出機會'},
-          {plan:'固定回饋',difficulty:'無腦刷',validFrom:'2027-01-01',rate:1.2,cap:null,categories:['一般消費'],countries:['TW'],conditions:'2027/1/1~6/30切入後鎖定至2027/6/30；一般消費不含保費，超商、全聯等不適用；期間僅一次切進/切出機會'},
-          {plan:'一般消費',rate:0.3,cap:null,categories:['*'],countries:['*'],conditions:'未切到對應方案時的基本回饋（超商、全聯等排除項目不適用一般消費）'}
+          {plan:'固定回饋',difficulty:'無腦刷',validFrom:'2027-01-01',excludeMerchants:['全聯','大全聯'],rate:1.2,cap:null,categories:['一般消費'],countries:['TW'],conditions:'2027/1/1~6/30切入後鎖定至2027/6/30；一般消費不含保費，全聯/大全聯排除一般消費不適用；期間僅一次切進/切出機會'},
+          {plan:'一般消費',excludeMerchants:['全聯','大全聯'],rate:0.3,cap:null,categories:['*'],countries:['*'],conditions:'未切到對應方案時的基本回饋（全聯/大全聯排除一般消費，不適用0.3%基本回饋）'}
         ], lounge:null, transfer:null },
       { id:'esun-ubear', bank:'玉山銀行', name:'U Bear卡', rewardType:'現金回饋（折抵帳單）', benefitExpiry:'2027-02-28', verifiedAt:'2026-12-13', annualFee:3000, annualFeeNote:'首年免年費；次年起帳單e化、玉山帳戶自動扣繳或任消費一筆，任一即免年費',
         officialUrl:'https://www.esunbank.com/zh-tw/personal/credit-card/intro/bank-card/u-bear', note:'網路消費與指定行動支付加碼上限每期150元。',
@@ -216,7 +224,7 @@
           {plan:'一般消費',rate:1.5,cap:null,categories:['*'],countries:['TW'],conditions:'國內一般消費約1.5%（依活動公告）'}
         ],
         lounge:{system:'Priority Pass／U.First（依卡等與星等）',timesPerYear:4,countries:['*'],airports:[],conditions:'需符合星等與消費門檻，次數依銀行公告',howTo:'出發前至遠銀官網/App確認資格並預約或申請電子卡'},
-        transfer:{timesPerYear:4,airports:['桃園國際機場 (TPE)','台北松山機場 (TSA)','台中國際機場 (RMQ)','高雄國際機場 (KHH)'],cities:['台北市','新北市','桃園市','台中市','高雄市'],threshold:'年消費滿額（依銀行公告）',conditions:'限定區域免費單程接或送，超出區域加價',howTo:'至遠銀官網/App預約機場接送'} },
+        transfer:{timesPerYear:4,airports:['桃園國際機場 (TPE)','台北松山機場 (TSA)','台中國際機場 (RMQ)','高雄國際機場 (KHH)'],cities:['台北市','新北市','桃園市','台中市','高雄市'],routes:{'桃園國際機場 (TPE)':['台北市','新北市','桃園市'],'台北松山機場 (TSA)':['台北市','新北市','桃園市'],'台中國際機場 (RMQ)':['台中市'],'高雄國際機場 (KHH)':['高雄市']},threshold:'年消費滿額（依銀行公告）',conditions:'限定區域免費單程接或送，超出區域加價',howTo:'至遠銀官網/App預約機場接送'} },
       { id:'first-ileo', bank:'第一銀行', name:'iLEO信用卡', rewardType:'現金回饋', benefitExpiry:'2026-12-31', verifiedAt:'2026-12-13', annualFee:1200, annualFeeNote:'首年免年費；次年起申請電子帳單成功或任消費1筆，即免次年年費',
         officialUrl:'https://card.firstbank.com.tw/', note:'指定網購加碼需每月登錄、限量。',
         rules:[
@@ -256,7 +264,7 @@
           {plan:'一般消費',rate:1.7,cap:null,categories:['*'],countries:['*'],conditions:'國內約20元=1哩'}
         ],
         lounge:{system:'U.First全球貴賓室＋長榮航空貴賓室',timesPerYear:null,timesLabel:'無限次（極致無限卡）',countries:['*'],airports:[],conditions:'需搭乘長榮航空等條件，依銀行公告',howTo:'出示U.First電子卡、登機證與護照入場'},
-        transfer:{timesPerYear:6,airports:['桃園國際機場 (TPE)','台北松山機場 (TSA)','台中國際機場 (RMQ)','高雄國際機場 (KHH)'],cities:['台北市','新北市','桃園市','台中市','高雄市'],threshold:'依卡等與消費條件（見官網）',conditions:'限定區域免費單程接或送',howTo:'至國泰世華官網/App預約'} },
+        transfer:{timesPerYear:6,airports:['桃園國際機場 (TPE)','台北松山機場 (TSA)','台中國際機場 (RMQ)','高雄國際機場 (KHH)'],cities:['台北市','新北市','桃園市','台中市','高雄市'],routes:{'桃園國際機場 (TPE)':['台北市','新北市','桃園市'],'台北松山機場 (TSA)':['台北市','新北市','桃園市'],'台中國際機場 (RMQ)':['台中市'],'高雄國際機場 (KHH)':['高雄市']},threshold:'依卡等與消費條件（見官網）',conditions:'限定區域免費單程接或送',howTo:'至國泰世華官網/App預約'} },
       { id:'ctbc-chinaairlines', bank:'中國信託', name:'中華航空聯名卡（鼎尊無限卡）', rewardType:'華航哩程（等值估算）', benefitExpiry:'2026-12-31', verifiedAt:'2026-12-13', annualFee:22000, annualFeeNote:'鼎尊無限卡年費，不可減免',
         officialUrl:'https://www.ctbcbank.com/', note:'哩程價值因兌換方式而異，本工具以1哩約NT$0.34換算排序。',
         rules:[
@@ -264,7 +272,7 @@
           {plan:'一般消費',rate:1.9,cap:null,categories:['*'],countries:['*'],conditions:'國內約18元=1哩'}
         ],
         lounge:{system:'華航貴賓室＋環亞貴賓室',timesPerYear:null,timesLabel:'華航貴賓室不限次（鼎尊無限卡，依會籍）',countries:['*'],airports:[],conditions:'需符合華夏金卡會籍與消費門檻三擇一（近1月2萬/近3月10萬/近12月60萬）',howTo:'出示卡片/會籍與登機證入場'},
-        transfer:{timesPerYear:6,airports:['桃園國際機場 (TPE)','台北松山機場 (TSA)','台中國際機場 (RMQ)','高雄國際機場 (KHH)'],cities:['台北市','新北市','桃園市','台中市','高雄市'],threshold:'近1個月消費2萬／近3個月10萬／近12個月60萬（三擇一）',conditions:'限定區域免費單程接或送',howTo:'至中信官網/App預約機場接送'} },
+        transfer:{timesPerYear:6,airports:['桃園國際機場 (TPE)','台北松山機場 (TSA)','台中國際機場 (RMQ)','高雄國際機場 (KHH)'],cities:['台北市','新北市','桃園市','台中市','高雄市'],routes:{'桃園國際機場 (TPE)':['台北市','新北市','桃園市'],'台北松山機場 (TSA)':['台北市','新北市','桃園市'],'台中國際機場 (RMQ)':['台中市'],'高雄國際機場 (KHH)':['高雄市']},threshold:'近1個月消費2萬／近3個月10萬／近12個月60萬（三擇一）',conditions:'限定區域免費單程接或送',howTo:'至中信官網/App預約機場接送'} },
       { id:'esun-world', bank:'玉山銀行', name:'世界卡', rewardType:'現金回饋／玉山e point', benefitExpiry:'2026-12-31', verifiedAt:'2026-12-13', annualFee:10000, annualFeeNote:'首年免年費；次年起正卡年費NT$10,000，正附卡合併年消費滿NT$500,000免次年年費',
         officialUrl:'https://www.esunbank.com/zh-tw/personal/credit-card/intro', note:'邀請制頂級卡，權益依財管會員等級。',
         rules:[
@@ -275,15 +283,15 @@
           {plan:'一般消費',rate:0.2,cap:null,capUnlimited:true,categories:['*'],countries:['TW'],conditions:'國內0.2% e point無上限'}
         ],
         lounge:{system:'U.First全球貴賓室',timesPerYear:8,countries:['*'],airports:[],conditions:'60天內機票/團費滿3萬，或180天消費20萬；次數依會員等級（約8~10次）',howTo:'申請U.First電子卡，出示QR Code、護照與登機證'},
-        transfer:{timesPerYear:2,airports:['桃園國際機場 (TPE)','台北松山機場 (TSA)','台中國際機場 (RMQ)','高雄國際機場 (KHH)'],cities:['台北市','新北市','桃園市','台中市','高雄市'],threshold:'60天內機票/團費滿3萬，或180天消費20萬（理財會員再加2趟）',conditions:'限定區域免費單程接或送',howTo:'至玉山官網/App預約'} },
-      { id:'hsbc-traveler', bank:'滙豐銀行', name:'旅人無限卡', rewardType:'旅遊積分（可換哩程，等值估算）', benefitExpiry:'2027-03-31', verifiedAt:'2026-12-13', annualFee:8000, annualFeeNote:'旅人無限卡正卡年費；尊尚貴賓理財客戶可減免',
+        transfer:{timesPerYear:2,airports:['桃園國際機場 (TPE)','台北松山機場 (TSA)','台中國際機場 (RMQ)','高雄國際機場 (KHH)'],cities:['台北市','新北市','桃園市','台中市','高雄市'],routes:{'桃園國際機場 (TPE)':['台北市','新北市','桃園市'],'台北松山機場 (TSA)':['台北市','新北市','桃園市'],'台中國際機場 (RMQ)':['台中市'],'高雄國際機場 (KHH)':['高雄市']},threshold:'60天內機票/團費滿3萬，或180天消費20萬（理財會員再加2趟）',conditions:'限定區域免費單程接或送',howTo:'至玉山官網/App預約'} },
+      { id:'hsbc-traveler', bank:'滙豐銀行', name:'旅人無限卡', rewardType:'旅遊積分（可換哩程，等值估算）', benefitExpiry:'2027-03-31', verifiedAt:'2026-12-17', annualFee:8000, annualFeeNote:'旅人無限卡正卡年費；尊尚貴賓理財客戶可減免',
         officialUrl:'https://www.hsbc.com.tw/credit-cards/', note:'積分可1:1換多家航空哩程或換刷卡金，本工具以等值約3%/1.7%估算。',
         rules:[
           {plan:'國外消費',rate:3,cap:null,capUnlimited:true,categories:['海外消費','日本消費','旅遊訂房'],countries:['OVERSEAS','JP'],conditions:'國外10元=1旅遊積分，無上限'},
           {plan:'一般消費',rate:1.7,cap:null,capUnlimited:true,categories:['*'],countries:['*'],conditions:'國內18元=1旅遊積分，無上限'}
         ],
         lounge:{system:'Priority Pass（新貴通LoungeKey）＋東方宇逸（桃機二航）',timesPerYear:8,countries:['*'],airports:[],conditions:'刷全額國際機票或團費80%以上',howTo:'依滙豐規定預約/申請LoungeKey，出示登機證入場'},
-        transfer:{timesPerYear:4,airports:['桃園國際機場 (TPE)','台北松山機場 (TSA)','台中國際機場 (RMQ)','高雄國際機場 (KHH)'],cities:['台北市','新北市','桃園市','台中市','高雄市'],threshold:'刷全額國際機票或團費80%以上',conditions:'限定區域免費單程接或送',howTo:'至滙豐官網/App預約'} },
+        transfer:{timesPerYear:4,airports:['桃園國際機場 (TPE)','台北松山機場 (TSA)','台中國際機場 (RMQ)','高雄國際機場 (KHH)'],cities:['台北市','新北市','桃園市','台中市','台南市','高雄市'],routes:{'桃園國際機場 (TPE)':['台北市','新北市','桃園市'],'台北松山機場 (TSA)':['台北市','新北市','桃園市'],'台中國際機場 (RMQ)':['台中市'],'高雄國際機場 (KHH)':['台南市','高雄市']},validUntil:'2027-06-30',threshold:'刷全額國際機票或團費80%以上',conditions:'限定區域免費單程接或送（高雄機場涵蓋台南市、高雄市，不含台北市）；須符合刷卡門檻並事先預約，超出限定區域加價',howTo:'至滙豐官網/App預約機場接送（須事先預約）'} },
       { id:'dbs-travelworld', bank:'星展銀行', name:'飛行世界之極卡（飛行世界卡系列）', rewardType:'飛行積金（可換哩程，等值估算）', benefitExpiry:'2026-12-31', verifiedAt:'2026-12-13', annualFee:24000, annualFeeNote:'飛行世界之極卡年費，首年即收；前一年正附卡合計消費達NT$10,000,000次年免年費',
         officialUrl:'https://www.dbs.com.tw/', note:'年費較高；哩程價值因兌換方式而異，本工具以1哩約NT$0.34換算。',
         rules:[
@@ -291,7 +299,7 @@
           {plan:'一般消費',rate:1.7,cap:null,capUnlimited:true,categories:['*'],countries:['*'],conditions:'國內約20元=1哩，無上限'}
         ],
         lounge:{system:'U.First全球貴賓室',timesPerYear:null,timesLabel:'無限次（可攜伴，依公告）',countries:['*'],airports:[],conditions:'需符合消費門檻，依銀行公告',howTo:'申請U.First電子卡，出示QR Code、護照與登機證'},
-        transfer:{timesPerYear:4,airports:['桃園國際機場 (TPE)','台北松山機場 (TSA)','台中國際機場 (RMQ)','高雄國際機場 (KHH)'],cities:['台北市','新北市','桃園市','台中市','高雄市'],threshold:'依銀行公告之消費門檻',conditions:'限定區域免費單程接或送',howTo:'至星展官網/App預約'} },
+        transfer:{timesPerYear:4,airports:['桃園國際機場 (TPE)','台北松山機場 (TSA)','台中國際機場 (RMQ)','高雄國際機場 (KHH)'],cities:['台北市','新北市','桃園市','台中市','高雄市'],routes:{'桃園國際機場 (TPE)':['台北市','新北市','桃園市'],'台北松山機場 (TSA)':['台北市','新北市','桃園市'],'台中國際機場 (RMQ)':['台中市'],'高雄國際機場 (KHH)':['高雄市']},threshold:'依銀行公告之消費門檻',conditions:'限定區域免費單程接或送',howTo:'至星展官網/App預約'} },
       { id:'taishin-skm', bank:'台新銀行', name:'新光三越聯名卡', rewardType:'台新Point（1點=1元）', benefitExpiry:'2026-12-31', verifiedAt:'2026-12-14', annualFee:3000, annualFeeNote:'御璽/鈦金卡正卡年費；2026年持卡任刷一筆或綁定台新LINE個人化服務，該年度免年費（無限/世界卡NT$4,500）',
         officialUrl:'https://www.taishinbank.com.tw/TSB/personal/credit/intro/overview/cg014/card0001/', note:'回饋不高，價值在新光三越店內停車與週年慶加碼。',
         rules:[

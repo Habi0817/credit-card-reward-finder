@@ -77,8 +77,8 @@ test('機場查詢只回傳已登錄卡', () => {
   assert.equal(none.length, 0);
   const transfer = E.searchTransfer(DATA, ['hsbc-traveler'], { airport: '桃園國際機場 (TPE)', city: '台北市' });
   assert.equal(transfer.length, 1);
-  const noCity = E.searchTransfer(DATA, ['hsbc-traveler'], { airport: '', city: '台南市' });
-  assert.equal(noCity.length, 0);
+  const tainan = E.searchTransfer(DATA, ['hsbc-traveler'], { airport: '', city: '台南市' });
+  assert.equal(tainan.length, 1); // 高雄機場涵蓋台南市
 });
 
 // ---- 以下為新功能測試（inline fixture，不依賴真實 data.js） ----
@@ -994,7 +994,9 @@ test('CUBE 2027上半年：通路歸屬依日期分段，跨年不標到期', ()
   assert.equal(q('全聯', '超市量販', '2026-12-31', 'PX Pay').rule.plan, '集精選');
   assert.equal(q('全聯', '超市量販', '2027-01-01', 'PX Pay').rule.plan, '全支付');
   assert.equal(q('全聯', '超市量販', '2027-01-01', '全支付').rate, 2);
-  assert.equal(q('全聯', '超市量販', '2027-01-01').rate, 0.3);
+  // 全聯排除一般消費：直接刷卡無0.3%基本回饋，估0並說明須全支付/PX Pay綁卡
+  assert.equal(q('全聯', '超市量販', '2027-01-01').rate, 0);
+  assert.equal(q('全聯', '超市量販', '2027-01-01').reward, 0);
   // 7-ELEVEN：2026 集精選；2027 台塑家；OPEN錢包10%活動2026年底結束
   assert.equal(q('7-ELEVEN', '超商', '2026-12-31').rule.plan, '集精選');
   assert.equal(q('7-ELEVEN', '超商', '2027-01-01').rule.plan, '台塑家');
@@ -1024,4 +1026,45 @@ test('CUBE 2027上半年：通路歸屬依日期分段，跨年不標到期', ()
   assert.match(dining.prerequisite.failText, /Level 3/);
   assert.match(dining.conditionsText, /額度＋20萬元/);
   assert.equal(q('', '一般消費', '2027-01-01').rate, 1.2);
+});
+
+test('P1迴歸：機場接送機場×城市配對（滙豐旅人高雄機場涵蓋台南不含台北）', () => {
+  const t = (airport, city) => E.searchTransfer(DATA, ['hsbc-traveler'], { airport, city }).length;
+  assert.equal(t('高雄國際機場 (KHH)', '台北市'), 0);
+  assert.equal(t('高雄國際機場 (KHH)', '台南市'), 1);
+  assert.equal(t('高雄國際機場 (KHH)', '高雄市'), 1);
+  assert.equal(t('桃園國際機場 (TPE)', '台北市'), 1);
+  assert.equal(t('台中國際機場 (RMQ)', '台北市'), 0);
+  assert.equal(t('台中國際機場 (RMQ)', '台中市'), 1);
+  const hsbc = DATA.cards.find((c) => c.id === 'hsbc-traveler');
+  assert.equal(hsbc.transfer.validUntil, '2027-06-30');
+  assert.match(hsbc.transfer.threshold, /80%/);
+  assert.match(hsbc.transfer.conditions, /預約/);
+  // 其他接送卡亦改配對比對，不得任一機場×任一城市皆免費
+  for (const c of DATA.cards.filter((x) => x.transfer)) {
+    assert.ok(c.transfer.routes, c.id + ' 應有 routes');
+    assert.equal(E.searchTransfer(DATA, [c.id], { airport: '高雄國際機場 (KHH)', city: '台北市' }).length, 0, c.id);
+  }
+});
+
+test('P1迴歸：CUBE大全聯限全支付、全聯排除一般回饋（2027）', () => {
+  const q = (keyword, payment, date) => E.rankCards(DATA, ['cathay-cube'],
+    { keyword, category: '超市量販', amount: 1000, payment, country: 'TW', date: date || '2027-01-01' }).owned[0];
+  // 大全聯：PX Pay 不適用且無0.3%基本回饋；全支付才2%
+  const daPx = q('大全聯', 'PX Pay');
+  assert.equal(daPx.reward, 0);
+  assert.equal(daPx.rate, 0);
+  assert.match(daPx.conditionsText, /大全聯限以全支付/);
+  assert.equal(q('大全聯', '全支付').reward, 20);
+  assert.equal(q('大全聯', '實體刷卡').reward, 0);
+  // 全聯：PX Pay / 全支付皆2%；直接刷卡排除一般回饋估0（非NT$3）
+  assert.equal(q('全聯', 'PX Pay').reward, 20);
+  assert.equal(q('全聯', '全支付').reward, 20);
+  const direct = q('全聯', '實體刷卡');
+  assert.equal(direct.reward, 0);
+  assert.match(direct.conditionsText, /排除一般消費回饋/);
+  // 2026舊制不受影響：集精選2%（含大全聯PX Pay、全聯直接刷卡）
+  assert.equal(q('大全聯', 'PX Pay', '2026-12-31').reward, 20);
+  assert.equal(q('全聯', '實體刷卡', '2026-12-31').reward, 20);
+  assert.equal(q('全聯', '全支付', '2026-12-31').rule.plan, '全支付');
 });
