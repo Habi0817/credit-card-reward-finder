@@ -98,8 +98,10 @@
         : r.coupon.status === 'unconfirmed' ? 'conditional' : 'active');
     // 已用完的券領不到，不應讓難度顯示「需領券」；只有計入或條件式加碼才影響難度
     const couponCounts = couponState === 'active' || couponState === 'conditional';
+    // kind:'designated' 為指定通路提示（非指定商家僅一般費率、指定通路才有加碼），
+    // 不是累積門檻，不應把難度抬到「需達標」。
     const conditionalBoost = couponState === 'conditional' ||
-      (query && r.conditionalUpside && !upsideCounted(r, query));
+      (query && r.conditionalUpside && r.conditionalUpside.kind !== 'designated' && !upsideCounted(r, query));
     // 資格前提（綁定/自扣/等級）至少需綁定；條件式加碼至少需達標
     const floor = Math.max(r.prerequisite ? DIFF['需綁定'] : 0,
       conditionalBoost ? DIFF['需達標'] : 0);

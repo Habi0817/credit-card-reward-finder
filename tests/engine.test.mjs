@@ -1087,7 +1087,8 @@ test('P1迴歸：CUBE台塑家Garmin Pay適用2%、趣旅行排除機場接送/�
   // Garmin Pay 亦適用其他指定方案（官網注意事項第14點）
   assert.equal(q('享鴨', '餐飲', 'Garmin Pay', 1000).rate, 3.3);
   assert.equal(q('全家', '超商', 'Garmin Pay', 1000).rule.plan, '集精選');
-  // 趣旅行：機場接送/長租排除在品牌比對前，一般Uber/iRent短租保留
+  // 趣旅行：機場接送/長租排除在品牌比對前，一般Uber保留；
+  // 租車（iRent/和運/格上）2027起全數退出趣旅行，2026短租仍適用
   const airport = q('Uber 機場接送', '交通', '實體刷卡');
   assert.notEqual(airport.reward, 165);
   assert.equal(airport.rate, 0.3);
@@ -1095,7 +1096,49 @@ test('P1迴歸：CUBE台塑家Garmin Pay適用2%、趣旅行排除機場接送/�
   assert.notEqual(longRent.reward, 165);
   assert.equal(longRent.rate, 0.3);
   assert.equal(q('Uber', '交通', '實體刷卡').reward, 165);
-  assert.equal(q('iRent', '交通', '實體刷卡').reward, 165);
+  assert.equal(q('iRent', '交通', '實體刷卡').reward, 15);
+  assert.equal(q('iRent', '交通', '實體刷卡', 5000, '2026-12-31').reward, 165);
   // 2026趣旅行同樣排除
   assert.equal(q('Uber 機場接送', '交通', '實體刷卡', 5000, '2026-12-31').rate, 0.3);
+});
+
+test('CUBE趣旅行指定通路：非指定旅行社不給加碼，類別查詢不假設指定', () => {
+  const q = (keyword, category, date, amount) => E.rankCards(DATA, ['cathay-cube'],
+    { keyword, category, amount: amount || 5000, payment: '實體刷卡', country: 'TW', date: date || '2027-01-01' }).owned[0];
+  // 長汎2027退出指定旅行社：僅一般消費0.3%，指定通路最高3.3%條件式提示未計入
+  const changfan = q('長汎旅行社', '旅遊訂房');
+  assert.equal(changfan.rate, 0.3);
+  assert.equal(changfan.reward, 15);
+  assert.equal(changfan.potentialRate, 3.3);
+  assert.equal(changfan.conditionalUpside.kind, 'designated');
+  assert.match(changfan.conditionsText, /長汎/);
+  // 山富直營為2027指定旅行社（正向測例）；雄獅亦在清單，燦星已退出
+  assert.equal(q('山富直營', '旅遊訂房').reward, 165);
+  assert.equal(q('山富旅遊', '旅遊訂房').rule.plan, '趣旅行');
+  assert.equal(q('雄獅旅遊', '旅遊訂房').reward, 165);
+  assert.equal(q('燦星旅遊', '旅遊訂房').reward, 15);
+  // 2026長汎仍在指定清單
+  assert.equal(q('長汎旅行社', '旅遊訂房', '2026-12-31').reward, 165);
+  // 指定平台/交通保留，排除項目保留
+  assert.equal(q('Agoda', '旅遊訂房').reward, 165);
+  assert.equal(q('KKday', '旅遊訂房').reward, 165);
+  assert.equal(q('Uber', '交通').reward, 165);
+  assert.equal(q('Uber 機場接送', '交通').reward, 15);
+  assert.equal(q('iRent 長租', '交通').reward, 15);
+  // 無關鍵字的類別查詢：不假設指定通路，僅一般費率＋條件式提示
+  const generic = q('', '旅遊訂房');
+  assert.equal(generic.rate, 0.3);
+  assert.equal(generic.potentialRate, 3.3);
+  assert.equal(generic.conditionalUpside.kind, 'designated');
+  assert.notEqual(generic.difficulty, '需達標');
+  // 同類掃描：樂饗購百貨/藥妝/外送、玩數位網購皆限指定商家；餐飲類別通用
+  assert.equal(q('大樹藥局', '藥妝', '2027-01-01', 1000).rate, 0.3);
+  assert.equal(q('康是美', '藥妝', '2027-01-01', 1000).rate, 3.3);
+  assert.equal(q('新光三越', '百貨', '2027-01-01', 1000).rate, 3.3);
+  assert.equal(q('foodomo', '外送', '2027-01-01', 1000).rate, 0.3);
+  assert.equal(q('Uber Eats', '外送', '2027-01-01', 1000).rate, 3.3);
+  assert.equal(q('享鴨', '餐飲', '2027-01-01', 1000).rate, 3.3);
+  assert.equal(q('東森購物', '網購', '2027-01-01', 1000).rate, 0.3);
+  assert.equal(q('蝦皮', '網購', '2027-01-01', 1000).rate, 3.3);
+  assert.equal(q('', '網購', '2027-01-01', 1000).potentialRate, 3.3);
 });

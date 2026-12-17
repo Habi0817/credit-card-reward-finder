@@ -311,7 +311,9 @@
   function resultCard(r, idx, isBest, q, opts) {
     opts = opts || {};
     const c = r.card, rule = r.rule || {};
-    const needSwitch = !r.zeroReward && !isExpired(r, q) && rule.plan && !['一般消費'].includes(rule.plan);
+    // 指定通路提示（非指定商家僅一般費率）不顯示切換提示，避免誤以為切方案就能拿到加碼
+    const needSwitch = !r.zeroReward && !isExpired(r, q) && rule.plan && !['一般消費'].includes(rule.plan) &&
+      !(r.conditionalUpside && r.conditionalUpside.kind === 'designated');
     const expired = isExpired(r, q);
     const diff = difficultyOf(r);
     const overseas = !!(q && q.country && q.country !== 'TW');
@@ -339,6 +341,7 @@
       : fixedConditional && unconfirmedCoupon ? `點數回饋 ${r.rate}%（有可用券時現折 ${money(r.conditionalCouponReward)}，未計入預估）`
       : fixedConditional ? `點數回饋 ${r.rate}%（單筆滿 ${money(fixedConditional.thresholdAmount || 0)} 領券現折 ${money(r.conditionalCouponReward)}）`
       : unconfirmedCoupon ? `回饋率 ${r.rate}%（有可用券時最高 ${r.potentialRate}%）`
+      : (r.conditionalUpside && r.conditionalUpside.kind === 'designated') ? `回饋率 ${r.rate}%（指定通路最高 ${r.potentialRate}%）`
       : (r.conditionalCoupon || r.conditionalUpside) ? `回饋率 ${r.rate}%（達標後最高 ${r.potentialRate}%）`
       : r.baseExpired ? `回饋率 待確認（原 ${r.potentialRate}% 已到期，未計入）`
       : expired ? `回饋率 ${r.rate}%（加碼已到期，未計入）`
@@ -393,7 +396,7 @@
       ${couponNote}
       ${conditionalNote}
       ${exhaustedNote}
-      ${r.conditionalUpside ? `<div class="coupon-note conditional-note">${ic('ticket')}<span><strong>達標後加碼 +${r.conditionalUpside.boost}%</strong>（${esc(r.conditionalUpside.label || '達標後')}加 ${money(r.conditionalUpsideReward)}，未計入預估）${r.conditionalUpside.note ? `<br>${esc(r.conditionalUpside.note)}` : ''}</span></div>` : ''}
+      ${r.conditionalUpside ? `<div class="coupon-note conditional-note">${ic('ticket')}<span><strong>${r.conditionalUpside.kind === 'designated' ? '指定通路加碼' : '達標後加碼'} +${r.conditionalUpside.boost}%</strong>（${esc(r.conditionalUpside.label || '達標後')}加 ${money(r.conditionalUpsideReward)}，未計入預估）${r.conditionalUpside.note ? `<br>${esc(r.conditionalUpside.note)}` : ''}</span></div>` : ''}
       <dl class="cond">
         ${showFx ? `<div class="cond-row"><dt>回饋</dt><dd>${money(r.reward)}</dd></div>
         <div class="cond-row"><dt>國外手續費</dt><dd>${fxFee > 0 ? `−${money(fxFee)}（${fxFeeRate}%）` : '免手續費（0%）'}</dd></div>
