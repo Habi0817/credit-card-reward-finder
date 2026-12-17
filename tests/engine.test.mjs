@@ -1068,3 +1068,34 @@ test('P1迴歸：CUBE大全聯限全支付、全聯排除一般回饋（2027）'
   assert.equal(q('全聯', '實體刷卡', '2026-12-31').reward, 20);
   assert.equal(q('全聯', '全支付', '2026-12-31').rule.plan, '全支付');
 });
+
+test('P1迴歸：CUBE台塑家Garmin Pay適用2%、趣旅行排除機場接送/長租', () => {
+  const q = (keyword, category, payment, amount, date) => E.rankCards(DATA, ['cathay-cube'],
+    { keyword, category, amount: amount || 5000, payment, country: 'TW', date: date || '2027-01-01' }).owned[0];
+  // 台塑石油 Garmin Pay 綁卡 = 實體卡/Apple Pay 同為台塑家2%
+  const garmin = q('台塑石油', '加油', 'Garmin Pay');
+  assert.equal(garmin.rule.plan, '台塑家');
+  assert.equal(garmin.reward, 100);
+  assert.equal(q('台塑石油', '加油', '實體刷卡').reward, 100);
+  assert.equal(q('台塑石油', '加油', 'Apple Pay').reward, 100);
+  assert.equal(q('台塑石油', '加油', 'Samsung Pay').reward, 100);
+  // 第三方掃碼仍排除（LINE Pay/街口不適用台塑家2%）
+  assert.notEqual(q('台塑石油', '加油', 'LINE Pay').reward, 100);
+  assert.notEqual(q('台塑石油', '加油', '街口支付').reward, 100);
+  assert.match(garmin.conditionsText, /Garmin Pay/);
+  assert.match(garmin.conditionsText, /儲值/);
+  // Garmin Pay 亦適用其他指定方案（官網注意事項第14點）
+  assert.equal(q('享鴨', '餐飲', 'Garmin Pay', 1000).rate, 3.3);
+  assert.equal(q('全家', '超商', 'Garmin Pay', 1000).rule.plan, '集精選');
+  // 趣旅行：機場接送/長租排除在品牌比對前，一般Uber/iRent短租保留
+  const airport = q('Uber 機場接送', '交通', '實體刷卡');
+  assert.notEqual(airport.reward, 165);
+  assert.equal(airport.rate, 0.3);
+  const longRent = q('iRent 長租', '交通', '實體刷卡');
+  assert.notEqual(longRent.reward, 165);
+  assert.equal(longRent.rate, 0.3);
+  assert.equal(q('Uber', '交通', '實體刷卡').reward, 165);
+  assert.equal(q('iRent', '交通', '實體刷卡').reward, 165);
+  // 2026趣旅行同樣排除
+  assert.equal(q('Uber 機場接送', '交通', '實體刷卡', 5000, '2026-12-31').rate, 0.3);
+});
