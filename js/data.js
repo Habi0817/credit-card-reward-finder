@@ -369,7 +369,7 @@
           {merchantOnly:true,designated:true,plan:'哩程加速器指定特店（白金卡）',rate:2.27,cap:1133,categories:['網購','旅遊訂房','海外消費','餐飲','藥妝'],merchants:['蝦皮','Klook','星巴克','屈臣氏'],countries:['*'],conditions:'白金卡15元=1里，每月帳單消費上限NT$50,000（約換算回饋上限NT$1,133），超額回一般速度；世界卡/鈦商卡10元=1里'},
           {plan:'一般消費（白金卡）',rate:1.13,cap:null,categories:['*'],countries:['*'],conditions:'白金卡/里享卡30元=1里，鈦商卡25元=1里，世界卡22元=1里'}
         ], lounge:null, transfer:null },
-      { id:'ctbc-lol', bank:'中國信託', name:'英雄聯盟卡', rewardType:'現金回饋', benefitExpiry:'2026-12-31', verifiedAt:'2026-12-14', annualFee:1800, annualFeeNote:'首年免年費；年消費NT$60,000或12次或綁定任務（電子/行動帳單、自扣、綁定LINE官方帳號）任一免年費（附卡NT$900）',
+      { id:'ctbc-lol', discontinued:true, bank:'中國信託', name:'英雄聯盟卡', rewardType:'現金回饋', benefitExpiry:'2026-12-31', verifiedAt:'2026-12-14', annualFee:1800, annualFeeNote:'首年免年費；年消費NT$60,000或12次或綁定任務（電子/行動帳單、自扣、綁定LINE官方帳號）任一免年費（附卡NT$900）',
         officialUrl:'https://www.ctbcbank.com/', note:'2025/10起停發新卡，既有持卡人僅剩國內1%／國外實體2.5%。',
         rules:[
           {plan:'OPEN錢包綁卡回饋',merchantOnly:true,validFrom:'2026-10-01',validUntil:'2026-12-31',activity:{label:'OPEN錢包活動仍有名額'},rate:10,cap:80,categories:['超商'],merchants:['7-ELEVEN','7-11','統一超商'],payments:['OPEN錢包'],countries:['TW'],minAmount:300,conditions:'2026/10/1~12/31 OPEN錢包綁本行信用卡於7-ELEVEN/統一集團指定通路單筆滿300元享10% OPENPOINT，每人每月上限80點，限量額滿為止'},

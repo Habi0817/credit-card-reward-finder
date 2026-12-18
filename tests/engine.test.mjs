@@ -1237,3 +1237,14 @@ test('Richart天天刷指定商家：LINEGO+LINE Pay例外、非指定停車不�
   assert.equal(owned('中油直營', '實體刷卡', '加油').reward, 33);
   assert.equal(owned('寶雅', '實體刷卡', '藥妝').reward, 33);
 });
+
+test('已停止新申辦卡不進申辦推薦與組合推薦，既有持卡仍可查', () => {
+  const q = { keyword: '', category: '一般消費', payment: '實體刷卡', amount: 1000, country: 'TW', currency: 'TWD', date: '2026-12-18' };
+  const rec = E.rankCards(DATA, [], q).recommended;
+  assert.ok(!rec.some((r) => r.card.id === 'ctbc-lol'));
+  const owned = E.rankCards(DATA, ['ctbc-lol'], q).owned;
+  assert.equal(owned.length, 1);
+  assert.equal(owned[0].reward, 10);
+  const pf = E.portfolioAnalysis(DATA, [], 1000, '2026-12-18');
+  assert.ok(!pf.recommendations.some((r) => r.card.id === 'ctbc-lol'));
+});

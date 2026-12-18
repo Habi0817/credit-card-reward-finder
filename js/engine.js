@@ -835,7 +835,7 @@
     return {
       query: q,
       owned: sortResults(owned, sortKey || 'reward', sortDir || 'desc'),
-      recommended: sortResults(others.filter(r => !r.expired && r.netReward > 0), sortKey || 'reward', sortDir || 'desc').slice(0, 7)
+      recommended: sortResults(others.filter(r => !r.expired && !(r.card && r.card.discontinued) && r.netReward > 0), sortKey || 'reward', sortDir || 'desc').slice(0, 7)
     };
   }
 
@@ -959,7 +959,7 @@
 
     const recommendations = [];
     for (const card of data.cards || []) {
-      if (ownedSet.has(card.id) || isExpiredCard(card)) continue;
+      if (ownedSet.has(card.id) || card.discontinued || isExpiredCard(card)) continue;
       let score = 0;
       const improves = [];
       for (const cov of coverage) {
