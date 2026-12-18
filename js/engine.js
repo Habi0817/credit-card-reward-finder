@@ -3,6 +3,7 @@
   // 搜尋/比對共用正規化：全形轉半形（NFKC）、小寫、去除空白與標點，再套品牌別名，
   // 讓 Shopee/FamilyMart/五十嵐/ubereats/全形ＬＩＮＥ　Ｐａｙ 等寫法命中同一條規則。
   const ALIASES = [
+    ['ok便利商店', 'ok超商'], ['okmart', 'ok超商'], ['hilife', '萊爾富'],
     ['familymart', '全家'], ['shopee', '蝦皮'], ['五十嵐', '50嵐'],
     ['pxmart', '全聯'], ['熊貓', 'foodpanda'], ['網飛', 'netflix'],
     ['好市多', 'costco'], ['宜家', 'ikea'], ['starbucks', '星巴克'],
@@ -100,10 +101,13 @@
     const couponCounts = couponState === 'active' || couponState === 'conditional';
     // kind:'designated' 為指定通路提示（非指定商家僅一般費率、指定通路才有加碼），
     // 不是累積門檻，不應把難度抬到「需達標」。
-    const conditionalBoost = couponState === 'conditional' ||
+    const conditionalBoost = (couponState === 'conditional' &&
+      (r.coupon.conditionalAlways || (r.coupon.thresholdAmount && (query?.amount || 0) < r.coupon.thresholdAmount))) ||
       (query && r.conditionalUpside && r.conditionalUpside.kind !== 'designated' && !upsideCounted(r, query));
     // 資格前提（綁定/自扣/等級）至少需綁定；條件式加碼至少需達標
     const floor = Math.max(r.prerequisite ? DIFF['需綁定'] : 0,
+      r.claimRequired ? DIFF['需領券'] : 0,
+      r.activity?.label?.includes('登錄') ? DIFF['需登錄'] : 0,
       conditionalBoost ? DIFF['需達標'] : 0);
     const withFloor = (level) => {
       const lv = Math.max(level, floor);
@@ -119,8 +123,9 @@
       return withFloor(DIFFICULTY_LABELS.indexOf(r.difficulty));
     }
     let conditions = String(r.conditions || '');
-    if (!couponCounts) conditions = conditions.replace(/[^。；]*領券[^。；]*/g, '');
-    const text = [r.plan, conditions, couponCounts && r.coupon && r.coupon.claim].filter(Boolean).join(' ');
+    if (r.coupon && !couponCounts) conditions = stripCouponText(conditions);
+    const text = [r.plan, conditions, couponCounts && r.coupon && r.coupon.claim]
+      .filter(Boolean).join(' ').replace(/免登錄|無須登錄|無門檻|免任務|免解任務/g, '');
     let level = 0;
     if (/切換|方案/.test(text)) level = Math.max(level, DIFF['需切換']);
     if (r.prerequisite) level = Math.max(level, DIFF['需綁定']);
@@ -133,7 +138,9 @@
     return withFloor(level);
   }
 
-  function ruleMatches(rule, q) {
+  function ruleMatches(rule, q, ignorePeriod = false) {
+    if (rule.currencies?.length && !rule.currencies.includes(q.currency)) return false;
+    if (rule.excludeCategories?.includes(q.category)) return false;
     // 國家：TW 國內 / JP 日本 / OVERSEAS 國外 / * 不限
     const countries = rule.countries || ['*'];
     const countryOk = countries.includes('*') ||
@@ -170,8 +177,8 @@
     if (rule.minAmount && (q.amount || 0) < rule.minAmount) return false;
     // 日期條件
     const refDate = /^\d{4}-\d{2}-\d{2}/.test(q.date || '') ? q.date : todayISO();
-    if (rule.validFrom && refDate < rule.validFrom) return false;
-    if (rule.validUntil && refDate > rule.validUntil) return false;
+    if (!ignorePeriod && rule.validFrom && refDate < rule.validFrom) return false;
+    if (!ignorePeriod && rule.validUntil && refDate > rule.validUntil) return false;
     if (q.date) {
       const d = new Date(q.date + 'T12:00:00');
       if (!isNaN(d)) {
@@ -188,13 +195,28 @@
   // 網銀/App領券加碼：rule.coupon = {name, boost(加碼%), cap(加碼上限), claim(領取方式),
   // validity(效期說明), validFrom, validUntil, categories/merchants(適用範圍,選填), note}
   // 領券後回饋 = 方案回饋(依 rule.cap) + 加碼回饋(依 coupon.cap)，兩上限分開計算。
-  // coupon.status（券量狀態，省略視為 'available'）：'available' 可領、計入預估 /
+  // coupon.status（券量狀態，省略視為 'available'）：'available' 可領，仍須使用者確認持有 /
   // 'unconfirmed' 狀態未確認、條件式顯示「有可用券時」不計入 /
   // 'exhausted' 已用完、不計入預估與排名，只標示已用完（不得呈現為可領的潛在加碼）。
   // statusNote/statusCheckedAt 記錄依據；statusFrom/statusUntil 限定狀態適用期間
   // （如 DAWAY 12月券已用完只影響12月查詢，11月查詢仍依原規則）。
   // 券狀態：'active' 已計入預估 / 'conditional' 範圍適用但累積門檻、資格或券量未知、只顯示不計入 /
   // 'exhausted' 範圍適用但券已用完、不計入 / 'inactive' 本次不適用（類別/商家/付款/幣別/效期不符，列入其他優惠）。
+  // 確認狀態只來自當次查詢。相同券跨方案共用，跨卡或跨活動不得互相確認。
+  function claimChoice(rule, q, kind) {
+    const coupon = kind === 'coupon';
+    const offer = coupon ? rule.coupon : rule.activity;
+    const label = offer?.name || offer?.label || rule.plan;
+    const key = [q.claimCardId, offer?.id || label].join(':');
+    const value = (coupon ? q.couponClaims : q.activityClaims)?.[key];
+    return { key, kind, label, checked: typeof value === 'boolean' ? value : null };
+  }
+
+  function couponAt(cp, date) {
+    if (!cp || ((!cp.statusFrom || date >= cp.statusFrom) && (!cp.statusUntil || date <= cp.statusUntil))) return cp;
+    return { ...cp, status: 'available', statusNote: '', statusCheckedAt: '' };
+  }
+
   function couponStateOf(rule, q) {
     const cp = rule && rule.coupon;
     if (!cp || !(cp.boost > 0 || cp.fixedReward > 0)) return 'inactive';
@@ -214,23 +236,21 @@
       if (kw && cp.excludeMerchants.some((m) => kw.includes(norm(m)))) return 'inactive';
     }
     // 付款方式範圍：payments 為認列清單（直接刷卡/感應支付），excludePayments 為排除清單
-    if (Array.isArray(cp.payments) && cp.payments.length && query.payment &&
-        !cp.payments.includes(query.payment)) return 'inactive';
+    if (!paymentMatches(cp, query.payment)) return 'inactive';
     if (Array.isArray(cp.excludePayments) && query.payment && cp.excludePayments.includes(query.payment)) return 'inactive';
     // 幣別/交易地範圍（如 Richart LINE Pay券限台灣新臺幣交易）
-    if (Array.isArray(cp.currencies) && cp.currencies.length && query.currency &&
+    if (Array.isArray(cp.currencies) && cp.currencies.length &&
         !cp.currencies.includes(query.currency)) return 'inactive';
-    if (Array.isArray(cp.countries) && cp.countries.length && query.country &&
+    if (Array.isArray(cp.countries) && cp.countries.length &&
         !cp.countries.includes(query.country)) return 'inactive';
     // 券量狀態（限定 statusFrom~statusUntil 期間內才生效）：已用完不計入、未確認條件式顯示
-    const statusInRange = (!cp.statusFrom || refDate >= cp.statusFrom) &&
-      (!cp.statusUntil || refDate <= cp.statusUntil);
-    if (statusInRange && cp.status === 'exhausted') return 'exhausted';
-    if (statusInRange && cp.status === 'unconfirmed') return 'conditional';
+    const status = couponAt(cp, refDate).status;
+    if (status === 'exhausted' || status === 'used') return 'exhausted';
+    if (status && status !== 'available') return 'conditional';
     // 累積門檻未知：單筆金額本身達門檻（含本筆達標）才計入，否則條件式顯示
     if (cp.thresholdAmount && (query.amount || 0) < cp.thresholdAmount) return 'conditional';
     if (cp.conditionalAlways) return 'conditional';
-    return 'active';
+    return claimChoice(rule, query, 'coupon').checked === true ? 'active' : 'conditional';
   }
   function couponActive(rule, q) { return couponStateOf(rule, q) === 'active'; }
   function couponApplicable(rule, q) { return couponStateOf(rule, q) !== 'inactive'; }
@@ -295,10 +315,10 @@
     const seen = new Set();
     const out = [];
     for (const rule of (card && card.rules) || []) {
-      const cp = rule.coupon;
+      const cp = couponAt(rule.coupon, refDate);
       if (!cp || !(cp.boost > 0 || cp.fixedReward > 0)) continue;
       if (couponApplicable(rule, q) && ruleMatches(rule, q)) continue;
-      if (cp.validUntil && refDate > cp.validUntil) continue;
+      if ((cp.validFrom && refDate < cp.validFrom) || (cp.validUntil && refDate > cp.validUntil)) continue;
       const key = (cp.name || '') + '|' + (cp.fixedReward != null ? 'fixed' + cp.fixedReward : cp.boost);
       if (seen.has(key)) continue;
       seen.add(key);
@@ -308,11 +328,11 @@
         cap: cp.cap != null ? cp.cap : null,
         categories: cp.categories || null, claim: cp.claim || '', validity: cp.validity || '',
         note: cp.note || '', plan: rule.plan || '',
-        status: cp.status || 'available', statusNote: cp.statusNote || '',
+        status: cp.status === 'used' ? 'exhausted' : (cp.status || 'available'), statusNote: cp.statusNote || '',
         statusCheckedAt: cp.statusCheckedAt || '' });
     }
     for (const o of (card && card.otherOffers) || []) {
-      if (o.validUntil && refDate > o.validUntil) continue;
+      if ((o.validFrom && refDate < o.validFrom) || (o.validUntil && refDate > o.validUntil)) continue;
       out.push({ name: o.name || '其他活動', boost: o.boost != null ? o.boost : null,
         text: o.text || '', cap: o.cap != null ? o.cap : null,
         categories: o.categories || null, claim: o.claim || '', validity: o.validity || '',
@@ -326,16 +346,23 @@
   // 顯示用條件文字：券不適用時移除 conditions/note 中領券相關子句，避免誤以為結帳前要先領券。
   function stripCouponText(text) {
     return String(text || '')
-      .replace(/[^。；]*領券[^。；]*/g, '')
+      .replace(/[^。；]*領[^。；]*券[^。]*/g, '')
       .replace(/^[。；\s]+/, '').replace(/[。；]{2,}/g, '。').trim();
   }
 
   function roundReward(value, mode) {
     return mode === 'floor' ? Math.floor(value + 1e-9) : Math.round(value + 1e-9);
   }
+  // 直接估值亦需檢查領券、登錄和入帳。整卡已完成資格判斷後直接交給計算函式。
   function estimate(rule, amount, q) {
+    const query = { ...q, amount, date: q?.date || todayISO() };
+    const resolved = resolveOffer(rule, query, { options: new Map(), notes: new Set() });
+    return calculateReward(resolved || { rate: 0 }, amount, query);
+  }
+
+  function calculateReward(rule, amount, q) {
     const amt = amount || 0;
-    const raw = amt * (rule.rate || 0) / 100;
+    const raw = rule.fixedReward != null ? rule.fixedReward : amt * (rule.rate || 0) / 100;
     let baseReward, cappedFlag;
     if (rule.baseRate != null && rule.addonRate != null) {
       // 基本回饋與加碼分段：上限只套加碼部分（如 DAWAY 基本0.5%無上限＋加碼1.5%上限300點、
@@ -388,8 +415,8 @@
   const FX_WAIVED_RE = /免.*(國外交易服務費|海外交易手續費|手續費)/;
   function fxFeeRateOf(card, rule, q) {
     if (!q.country || q.country === 'TW') return 0;
-    if (rule.fxFeeWaived || card.fxFeeWaived) return 0;
-    if (FX_WAIVED_RE.test(String(rule.conditions || ''))) return 0;
+    const waiverValid = !rule.fxFeeWaivedUntil || q.date <= rule.fxFeeWaivedUntil;
+    if (card.fxFeeWaived || (waiverValid && (rule.fxFeeWaived || FX_WAIVED_RE.test(String(rule.conditions || ''))))) return 0;
     const rate = rule.fxFee != null ? rule.fxFee : (card.fxFee != null ? card.fxFee : 1.5);
     return Number(rate) || 0;
   }
@@ -406,14 +433,15 @@
     const query = q || {};
     const refDate = /^\d{4}-\d{2}-\d{2}/.test(query.date || '') ? query.date : todayISO();
     for (const z of list) {
-      if (!z || !Array.isArray(z.payments) || !z.payments.length) continue;
-      if (!query.payment || !z.payments.includes(query.payment)) continue;
+      if (!z || !paymentMatches(z, query.payment)) continue;
+      if (z.countries?.length && !z.countries.includes(query.country)) continue;
       if (z.validFrom && refDate < z.validFrom) continue;
       if (z.validUntil && refDate > z.validUntil) continue;
-      if (Array.isArray(z.merchants) && z.merchants.length) {
-        const kw = norm(query.keyword);
-        if (!kw || !z.merchants.some((m) => kw.includes(norm(m)))) continue;
-      }
+      const kw = norm(query.keyword);
+      const hit = (names) => names?.some(m => kw.includes(norm(m)));
+      if ((z.merchants?.length || z.categories?.length) &&
+          !hit(z.merchants) && !z.categories?.includes(query.category)) continue;
+      if (z.requireKeywords?.length && !hit(z.requireKeywords)) continue;
       return z.note || (query.payment + ' 不列入回饋計算');
     }
     return null;
@@ -428,22 +456,95 @@
       !(rule.payments && rule.payments.length) && !rule.minAmount;
   }
 
+  // 先審查活動資格，再比較方案。未取得的加碼不能靠難度、上限或潛在百分比贏得排序。
+  // 選項屬於整張卡，否則低於首選的方案會永遠無法確認領券。
+  function resolveOffer(rule, q, context) {
+    const { options, notes } = context;
+    function choice(kind) {
+      const option = claimChoice(rule, q, kind);
+      options.set(option.key, option);
+      return option.checked;
+    }
+    if (rule.claimRequired) {
+      const held = choice('coupon');
+      if (held !== true) {
+        notes.add(rule.plan + '固定贈 ' + rule.fixedReward + ' 點，' +
+          (held === false ? '未領券' : '尚未確認領券') + '，未計入');
+        return null;
+      }
+    }
+    const a = rule.activity;
+    let eligible = true;
+    if (a) {
+      if (a.validUntil && q.date > a.validUntil) {
+        notes.add(rule.plan + '已到期，續辦待確認，未計入');
+        eligible = false;
+      } else if (a.minAmount && (q.amount || 0) < a.minAmount) {
+        notes.add('單筆未滿 ' + a.minAmount.toLocaleString('zh-TW') + ' 元，活動加碼未計入');
+        eligible = false;
+      } else {
+        const confirmed = choice('activity');
+        if (confirmed !== true) {
+          notes.add(a.label + '（未確認），加碼未計入');
+          eligible = false;
+        }
+        if (a.thresholdAmount && (q.amount || 0) < a.thresholdAmount) {
+          notes.add('累積滿 ' + a.thresholdAmount.toLocaleString('zh-TW') + ' 元尚待確認，加碼未計入');
+          eligible = false;
+        }
+      }
+    }
+    if (rule.postingUntil && (!rule.postingFrom || q.date >= rule.postingFrom)) {
+      context.postingUntil = rule.postingUntil;
+      if (!(q.postingDate >= q.date && q.postingDate <= rule.postingUntil)) {
+        notes.add((q.postingDate ? '入帳日不在有效期間' : '入帳日待確認') + '，須於 ' + rule.postingUntil + ' 前入帳，相關回饋未計入');
+        eligible = false;
+      }
+    }
+    if (!eligible) {
+      if (!a?.fallback && a?.fallbackRate == null) return null;
+      return { plan: rule.plan + '基本回饋', rate: a.fallbackRate, cap: null,
+        conditions: '僅計入基本回饋', prerequisite: rule.prerequisite, ...a.fallback };
+    }
+    if (rule.fxFeeWaivedUntil && q.country !== 'TW' && q.date > rule.fxFeeWaivedUntil)
+      notes.add('免海外手續費已到期，續辦待確認，已扣除手續費');
+    if (rule.coupon) {
+      const cp = couponAt(rule.coupon, q.date);
+      if (cp !== rule.coupon) rule = { ...rule, coupon: cp };
+      if (cp.validUntil && q.date > cp.validUntil) {
+        if (couponApplicable({ ...rule, coupon: { ...cp, validUntil: null } }, q))
+          notes.add(cp.name + '已到期，續辦待確認，未計入');
+      } else if (couponApplicable(rule, q) && !cp.conditionalAlways &&
+                 (!cp.status || cp.status === 'available')) {
+        choice('coupon');
+      }
+    }
+    return rule;
+  }
+
   // 為一張卡挑出此情境最佳規則（以扣除海外手續費後的 netReward 為準，國內等同 reward）。
   // data 為選填（提供 verifiedAt / lastUpdated 後備值），舊呼叫 bestForCard(card, q) 仍可用。
   function bestForCard(card, q, data) {
-    const query = q || {};
-    const refDate = /^\d{4}-\d{2}-\d{2}/.test(query.date || '') ? query.date : todayISO();
-    const expired = card.benefitExpiry ? refDate > card.benefitExpiry : false;
+    const refDate = /^\d{4}-\d{2}-\d{2}$/.test(q?.date || '') ? q.date : todayISO();
+    const query = { ...q, date: refDate, claimCardId: card.id };
+    if (!query.currency && query.country === 'TW') query.currency = 'TWD';
+    const context = { options: new Map(), notes: new Set(), postingUntil: null };
+    const offerInfo = () => ({ claimOptions: [...context.options.values()], pendingNotes: [...context.notes],
+      postingUntil: context.postingUntil });
     // 基本回饋本身亦限期（card.baseValidUntil，須有條款證據）：到期且未確認續辦時
     // 基本回饋一併待確認、估 0、不計入預估與排名，不得沿用舊基本趴數（如 foodpanda 基本1%
     // 限2026/12/31前消費，2027/1/15僅為入帳期限）。
-    const baseExpired = expired && !!card.baseValidUntil && refDate > card.baseValidUntil;
+    const baseExpired = !!card.baseValidUntil && refDate > card.baseValidUntil;
+    const expired = baseExpired || !!(card.benefitExpiry && refDate > card.benefitExpiry);
     const expiredNote = !expired ? null
       : baseExpired
-        ? '權益已到期（' + card.benefitExpiry + '），2027新權益待確認，未計入預估'
+        ? '權益已到期（' + card.baseValidUntil + '），' + refDate.slice(0, 4) + '新權益待確認，未計入預估'
         : '權益已到期（' + card.benefitExpiry + '），新權益待確認，加碼未計入預估';
     const verifiedAt = card.verifiedAt || (data && (data.verifiedAt || data.lastUpdated)) || null;
-    const zeroNote = zeroRewardOf(card, query);
+    const matches = (card.rules || []).filter((r) => ruleMatches(r, query));
+    // 特定回饋計畫排除時，仍先保留其他可獨立成立的活動。
+    const zeroNote = zeroRewardOf(card, query) ||
+      (!matches.length && zeroRewardOf({ zeroReward: card.excludedFallback }, query));
     if (zeroNote) {
       // 仍回傳結果（已登錄清單要看得到並說明原因），回饋 0、排名自然落底，不隱藏。
       return {
@@ -455,32 +556,38 @@
         conditionalUpside: null, conditionalUpsideReward: 0,
         cap: null, capUnlimited: false, capYearly: null,
         capRows: [{ key: 'zero', label: '回饋', state: 'capped', text: '無回饋（不列入回饋計算）' }],
-        conditionsText: zeroNote, noteText: card.note || '',
+        conditionsText: zeroNote, noteText: stripCouponText(card.note),
         otherOffers: otherOffersOf(card, query),
         reward: 0, rawReward: 0, capped: false, expiry: card.benefitExpiry,
         expired, expiredNote, baseExpired,
         difficulty: '無腦刷', difficultyLevel: 0, verifiedAt,
         fxFee: 0, fxFeeRate: 0, netReward: 0, payment: query.payment || '',
-        zeroReward: true, zeroRewardNote: zeroNote,
+        zeroReward: true, zeroRewardNote: zeroNote, bestEligible: false, ...offerInfo(),
         prerequisite: null, prerequisiteState: null, conditionalEstimate: false
       };
     }
-    const matches = (card.rules || []).filter((r) => ruleMatches(r, query));
-    if (!matches.length) return null;
+    for (const r of card.rules || []) {
+      if (!expired && r.validUntil && refDate > r.validUntil && ruleMatches(r, query, true) &&
+          !matches.some(active => active.plan === r.plan || (r.periodGroup && active.periodGroup === r.periodGroup))) {
+        context.notes.add(r.plan + '已到期，續辦待確認，未計入');
+      }
+    }
+    if (!matches.length && !context.notes.size) {
+      if (!expired || !(card.rules || []).some(r => r.validUntil < refDate && ruleMatches(r, query, true))) return null;
+    }
     // 查詢日期晚於 benefitExpiry 且新權益未確認續辦：已到期加碼移出預估與排名。
     // 分段規則只留基本部分；指定通路/方案加碼規則整條排除、退回一般消費基本規則；
     // 規則自身 validUntil 晚於卡片到期日且仍在效期內者視為已公告續辦，不受影響。
     // 基本回饋本身亦到期（baseExpired）時連基本部分/基本規則一併排除，估 0 標待確認，
     // 舊趴數僅以 potentialRate 作參考顯示、不進排名。無存續規則時卡片仍顯示。
-    let expiredAddonRemoved = false;
     const candidates = [];
     for (const rule of matches) {
-      if (!expired || (rule.validUntil && rule.validUntil > card.benefitExpiry && refDate <= rule.validUntil)) {
-        candidates.push({ rule, addonRemoved: false });
+      if (!expired || (rule.validUntil && refDate <= rule.validUntil)) {
+        const resolved = resolveOffer(rule, query, context);
+        if (resolved) candidates.push({ rule: resolved, addonRemoved: false, current: true });
       } else if (baseExpired) {
-        expiredAddonRemoved = true;
+        continue;
       } else if (rule.baseRate != null && rule.addonRate != null) {
-        expiredAddonRemoved = true;
         const surviving = Object.assign({}, rule, {
           rate: rule.baseRate, cap: null, capIsAddon: false,
           capUnlimited: !!rule.baseUnlimited, coupon: null, conditionalUpside: null
@@ -489,14 +596,13 @@
         delete surviving.capYearly; delete surviving.capPerTxn;
         candidates.push({ rule: surviving, addonRemoved: true });
       } else if (isBaseRule(rule)) {
-        candidates.push({ rule: Object.assign({}, rule, { conditionalUpside: null }), addonRemoved: false });
-      } else {
-        expiredAddonRemoved = true;
+        candidates.push({ rule: { ...rule, coupon: null, conditionalUpside: null }, addonRemoved: false });
       }
     }
     if (!candidates.length) {
+      const reason = expiredNote || '本次無已確認可計入的回饋';
       return {
-        card, rule: { plan: '權益待確認', rate: 0, cap: null, conditions: expiredNote },
+        card, rule: { plan: '權益待確認', rate: 0, cap: null, conditions: reason },
         rate: 0, baseRate: 0,
         // 舊趴數僅作條件式參考（續辦確認後才可能適用），不計入預估與排名
         potentialRate: Math.max(0, ...matches.map((r) => r.rate || 0)), effectiveRate: 0,
@@ -505,19 +611,19 @@
         exhaustedCoupon: null, exhaustedCouponReward: 0,
         conditionalUpside: null, conditionalUpsideReward: 0,
         cap: null, capUnlimited: false, capYearly: null,
-        capRows: [{ key: 'expired', label: '回饋', state: 'unknown', text: '待確認（權益已到期）' }],
-        conditionsText: expiredNote + (baseExpired && card.baseExpiryNote ? '；' + card.baseExpiryNote : ''),
-        noteText: card.note || '',
+        capRows: [{ key: 'expired', label: '回饋', state: 'unknown', text: expired ? '待確認（權益已到期）' : '回饋待確認' }],
+        conditionsText: reason + (baseExpired && card.baseExpiryNote ? '；' + card.baseExpiryNote : ''),
+        noteText: stripCouponText(card.note),
         otherOffers: otherOffersOf(card, query),
         reward: 0, rawReward: 0, capped: false, expiry: card.benefitExpiry,
-        expired, expiredNote, baseExpired, difficulty: '無腦刷', difficultyLevel: 0, verifiedAt,
+        expired, expiredNote, baseExpired, bestEligible: false, ...offerInfo(), difficulty: '無腦刷', difficultyLevel: 0, verifiedAt,
         prerequisite: null, prerequisiteState: null, conditionalEstimate: false,
         fxFee: 0, fxFeeRate: 0, netReward: 0, payment: query.payment || ''
       };
     }
     let best = null;
-    for (const { rule, addonRemoved } of candidates) {
-      const est = estimate(rule, query.amount, query);
+    for (const { rule, addonRemoved, current } of candidates) {
+      const est = calculateReward(rule, query.amount, query);
       const cpState = couponStateOf(rule, query);
       const cpOn = cpState === 'active';
       // 計入或條件式（有機會拿到）才算潛在加碼；已用完不得呈現為可領的潛在回饋
@@ -529,7 +635,10 @@
       // 資格前提（綁定/自扣/等級）：資格未知時金額照列參與排名，但標示條件估算，
       // failText 須顯示在金額旁並寫入適用條件，不得只藏在卡片備註（如 foodpanda 基本1%
       // 亦須綁定有效 pandapay 才能入帳至錢包）。日後使用者填資格時以 prerequisite.id/state 判定。
-      const prereq = prerequisiteOf(card, rule);
+      let prereq = prerequisiteOf(card, rule);
+      if (cpOn && rule.coupon.prerequisiteText) {
+        prereq = { ...prereq, failText: [prereq?.failText, rule.coupon.prerequisiteText].filter(Boolean).join('。') };
+      }
       const diff = difficultyOf(prereq && !rule.prerequisite
         ? Object.assign({}, rule, { prerequisite: prereq }) : rule, query);
       const baseConditions = (cpPotential ? (rule.conditions || '') : stripCouponText(rule.conditions)) +
@@ -562,11 +671,13 @@
         prerequisite: prereq,
         prerequisiteState: prereq ? (prereq.state || 'unknown') : null,
         conditionalEstimate: !!prereq,
+        bestEligible: !!current && !prereq && est.reward > fxFee,
+        fixedReward: rule.fixedReward ?? null,
         noteText: cpState === 'inactive' ? stripCouponText(card.note) : (card.note || ''),
         otherOffers: otherOffersOf(card, query),
         reward: est.reward, rawReward: est.raw,
-        capped: est.capped, expiry: card.benefitExpiry,
-        expired, expiredNote, baseExpired,
+        capped: est.capped, expiry: rule.validUntil || card.benefitExpiry,
+        expired: !current, expiredNote: current ? null : expiredNote, baseExpired: !current && baseExpired,
         difficulty: diff.label, difficultyLevel: diff.level, verifiedAt,
         fxFee, fxFeeRate, netReward: est.reward - fxFee, payment: query.payment || ''
       };
@@ -574,7 +685,7 @@
           (cand.netReward === best.netReward && cand.reward > best.reward) ||
           (cand.netReward === best.netReward && cand.reward === best.reward && cand.rate > best.rate)) best = cand;
     }
-    return best;
+    return { ...best, ...offerInfo() };
   }
 
   // 排序：已過期（expired）一律排在未過期之後，不受 sortKey / dir 影響。
@@ -601,6 +712,8 @@
     return [...list].sort((a, b) => {
       const expDiff = (a.expired ? 1 : 0) - (b.expired ? 1 : 0);
       if (expDiff !== 0) return expDiff;
+      const unavailable = Number(net(a) <= 0) - Number(net(b) <= 0);
+      if (unavailable) return unavailable;
       if (sortKey === 'easy') {
         return diffLevel(a) - diffLevel(b) || net(b) - net(a) || rate(b) - rate(a);
       }
@@ -633,7 +746,7 @@
     return {
       query: q,
       owned: sortResults(owned, sortKey || 'reward', sortDir || 'desc'),
-      recommended: sortResults(others, sortKey || 'reward', sortDir || 'desc').slice(0, 7)
+      recommended: sortResults(others.filter(r => !r.expired && r.netReward > 0), sortKey || 'reward', sortDir || 'desc').slice(0, 7)
     };
   }
 
@@ -720,20 +833,23 @@
   // 卡片組合分析：逐類別看已登錄卡最佳回饋（逐一試所有付款方式，取 netReward 最高者），
   // 標出缺口（無可用卡或最佳 rate < 2%），並推薦最能補強組合的未登錄卡（最多 3 張）。
   const PORTFOLIO_CATEGORIES = ['餐飲', '網購', '超商', '超市量販', '交通', '加油', '旅遊訂房', '外送', '行動支付', '百貨', '藥妝', '影音訂閱', '海外消費', '日本消費', '一般消費'];
-  function portfolioAnalysis(data, ownedIds, amount) {
+  function portfolioAnalysis(data, ownedIds, amount, date) {
     const amt = amount == null ? 1000 : amount;
-    const today = todayISO();
+    const today = date || todayISO();
     const ownedSet = new Set(ownedIds || []);
     const payments = ['', ...((data && data.payments) || [])];
-    const isExpiredCard = (c) => !!(c.benefitExpiry && c.benefitExpiry < today);
+    const isExpiredCard = (c) => !!(c.benefitExpiry && c.benefitExpiry < today &&
+      !c.rules.some(r => r.validUntil >= today));
     const countryOf = (category) => category === '海外消費' ? 'US' : (category === '日本消費' ? 'JP' : 'TW');
 
     // 單卡在某類別、試遍付款方式後的最佳結果（best.payment 為所用付款方式，'' 表示不限）
     function bestAcrossPayments(card, category) {
       let best = null;
       for (const payment of payments) {
-        const r = bestForCard(card, { keyword: '', category, payment, amount: amt, country: countryOf(category), date: '' }, data);
-        if (!r) continue;
+        const country = countryOf(category);
+        const r = bestForCard(card, { keyword: '', category, payment, amount: amt, country, date: today,
+          currency: country === 'TW' ? 'TWD' : country === 'JP' ? 'JPY' : 'USD' }, data);
+        if (!r || r.expired || r.reward <= 0) continue;
         if (!best || r.netReward > best.netReward ||
             (r.netReward === best.netReward && r.rate > best.rate)) best = r;
       }
@@ -759,11 +875,12 @@
       const improves = [];
       for (const cov of coverage) {
         const cand = bestAcrossPayments(card, cov.category);
-        const candRate = cand ? cand.rate : 0;
+        const candRate = cand && cand.netReward > 0 ? cand.rate : 0;
         const curRate = cov.best ? cov.best.rate : 0;
         const gain = Math.max(0, candRate - curRate);
         if (gain > 0) score += gain * (cov.gap ? 2 : 1);
-        if (candRate - curRate >= 0.5) improves.push({ category: cov.category, fromRate: curRate, toRate: candRate });
+        if (candRate - curRate >= 0.5) improves.push({ category: cov.category, fromRate: curRate, toRate: candRate,
+          ...(cand.prerequisite && { prerequisite: cand.prerequisite }) });
       }
       if (score > 0) recommendations.push({ card, score: Math.round(score * 100) / 100, improves });
     }

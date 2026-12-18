@@ -408,6 +408,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--brand);outline:none;b
   display:inline-block;margin-top:5px;background:var(--good-bg);color:var(--good);
   font-weight:900;font-size:.92rem;border-radius:999px;padding:3px 13px;font-variant-numeric:tabular-nums;
 }
+.rate-pill.inactive{background:var(--surface-2);color:var(--muted)}
 /* 資格前提警示：貼在回饋金額旁（條件估算），zero=未滿足歸零（紅）、tier=未滿足降級（琥珀） */
 .prereq-chip{
   display:inline-flex;align-items:flex-start;gap:6px;margin-top:7px;max-width:min(250px,100%);
@@ -418,6 +419,29 @@ input:focus,select:focus,textarea:focus{border-color:var(--brand);outline:none;b
 .prereq-chip .ic{width:16px;height:16px;margin-top:2px;flex:none}
 .prereq-chip span{min-width:0;overflow-wrap:anywhere}
 .prereq-chip.zero{background:var(--bad-bg);color:var(--bad);border-color:color-mix(in srgb,var(--bad) 45%,transparent)}
+/* 長資格說明不可將卡名擠出畫面。窄版仍沿用原有上下兩列。 */
+@media (min-width:481px){
+  .reward-box{max-width:min(46%,22rem);overflow-wrap:anywhere}
+  .reward-box .prereq-chip{display:flex;max-width:100%}
+}
+.claim-choice,.posting-choice{
+  display:flex;align-items:center;flex-wrap:wrap;gap:9px 16px;margin-top:14px;
+  padding:12px;background:var(--surface-2);border-radius:var(--radius-s);
+}
+.claim-title{flex:1 1 14rem;min-width:0;font-weight:800;line-height:1.5;overflow-wrap:anywhere}
+.claim-title span{display:inline-block;margin-left:.5em;color:var(--muted);font-size:.88rem;font-weight:700}
+.claim-title small{display:block;color:var(--muted);font-size:.88rem}
+.claim-posting-date{flex:1 1 14rem}
+.claim-actions{flex:1 1 14rem;display:flex;gap:8px;min-width:0;flex-wrap:wrap}
+.claim-actions button{
+  flex:1 1 auto;min-height:46px;min-width:0;padding:8px;
+  background:var(--surface);color:var(--ink-2);border:1px solid var(--line-strong);
+  border-radius:10px;font:inherit;font-weight:800;line-height:1.45;cursor:pointer;
+}
+.claim-actions button[aria-pressed="true"]{background:var(--brand-ink);color:var(--surface);border-color:var(--brand-ink)}
+.claim-actions button:focus-visible{outline-color:var(--brand-ink)}
+.claim-actions button:hover{border-color:var(--brand-ink)}
+.claim-updated .card-item{animation:none}
 .switch-note{
   display:flex;gap:10px;align-items:flex-start;margin-top:15px;
   background:var(--warn-bg);border:1px solid color-mix(in srgb,var(--warn) 32%,transparent);
@@ -694,6 +718,8 @@ input:focus,select:focus,textarea:focus{border-color:var(--brand);outline:none;b
 .coverage-card.gap .coverage-bar i{background:linear-gradient(90deg,#fbbf24,#f97316)}
 .coverage-card .meta{margin:9px 0 0}
 .coverage-card .badge-row{margin-top:10px}
+.improvement+.improvement{margin-top:10px}
+.improvement .prereq-chip{display:flex;max-width:100%}
 
 /* ---------- 備份碼 ---------- */
 .backup-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;margin-bottom:6px}

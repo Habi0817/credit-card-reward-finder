@@ -283,8 +283,8 @@
     if (btn) btn.addEventListener('click', () => { sortState.dir = sortState.dir === 'desc' ? 'asc' : 'desc'; rerender(); });
   }
 
-  function expiryTag(card) {
-    const days = E.daysUntil(card.benefitExpiry, today());
+  function expiryTag(card, expiry = card.benefitExpiry) {
+    const days = E.daysUntil(expiry, today());
     if (days < 0) return ' <span class="tag bad">已過期，請查新權益</span>';
     if (days <= 90) return ` <span class="tag warn">剩 ${days} 天</span>`;
     return '';
@@ -308,12 +308,77 @@
     </details>`;
   }
 
+  // 金額旁完整交代未綁定時的留存、失效或降級條件。結果與組合分析共用。
+  const prerequisiteText = prereq => prereq?.failText || prereq?.chipText || prereq?.label;
+  function prerequisiteChip(prereq) {
+    const text = prerequisiteText(prereq);
+    return text ? `<span class="prereq-chip${prereq.kind === 'zero' ? ' zero' : ''}" role="note">${ic('alert')}<span>${esc(text)}</span></span>` : '';
+  }
+
+  // 只呈現引擎提供的選項。已用完、不適用或門檻等狀態由引擎判斷。
+  function claimChoices(r) {
+    return (r.claimOptions || []).map(({ key, kind, label, checked }) => {
+      const coupon = kind === 'coupon';
+      const title = label || (coupon ? '優惠券' : '活動資格');
+      const button = (value, text) => `<button type="button" data-claim-value="${value}" aria-pressed="${checked === value}">${text}</button>`;
+      return `<div class="claim-choice" role="group" aria-label="${esc(r.card.name + ' ' + title)}（選填）"
+          data-claim-key="${esc(key)}" data-claim-kind="${esc(kind)}">
+        <div class="claim-title">${esc(title)}<span>選填${checked == null ? '・未確認' : ''}</span>
+          ${coupon ? '<small>已領券表示已在期限內領取，這筆消費可以使用。</small>' : ''}</div>
+        <div class="claim-actions">
+          ${button(true, coupon ? '已領券' : '已確認符合')}
+          ${button(false, coupon ? '未領券' : '未確認')}
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  function postingField(r, q) {
+    if (!r.postingUntil) return '';
+    return `<label class="posting-choice">
+      <span class="claim-title">銀行入帳日<span>選填・本筆共用</span>
+        <small>入帳期限 ${esc(r.postingUntil)}</small></span>
+      <input class="claim-posting-date" type="date" min="${esc(q.date)}" value="${esc(q.postingDate || '')}">
+    </label>`;
+  }
+
+  function couponDetails(r) {
+    const cp = r.exhaustedCoupon || r.conditionalCoupon || r.coupon;
+    if (!cp) return '';
+    const fixed = cp.fixedReward != null;
+    const benefit = fixed ? `現折 ${money(cp.fixedReward)}` : `+${cp.boost}%`;
+    const title = esc(cp.name || 'App 優惠券');
+    let state = '', detail;
+    if (r.exhaustedCoupon) {
+      state = ' exhausted-note';
+      detail = `<strong>${title} 已用完</strong>（${benefit} 未計入預估與排名）`;
+    } else if (r.conditionalCoupon) {
+      state = ' conditional-note';
+      const choice = (r.claimOptions || []).find(o => o.kind === 'coupon');
+      const reason = choice?.checked === true ? '已領券，其他條件待確認'
+        : choice?.checked === false ? '未領券'
+        : choice ? '尚未確認領券' : '券或適用條件待確認';
+      detail = `<strong>${reason}，${benefit} 未計入預估與排名</strong>（${title}）`;
+    } else {
+      detail = fixed
+        ? `<strong>${title} 現折 ${money(r.couponReward)}</strong>（點數回饋另計 ${money(r.baseReward)}）`
+        : `<strong>${title} ${benefit}</strong>（本次加碼 ${money(r.couponReward)}）`;
+    }
+    const lines = [(r.exhaustedCoupon || cp.status !== 'exhausted') && cp.statusNote, !r.exhaustedCoupon && cp.claim && '領取方式：' + cp.claim,
+      cp.validity && '效期：' + cp.validity, cp.note].filter(Boolean);
+    return `<div class="coupon-note${state}">${ic('ticket')}<span>${detail}${lines.map(text => '<br>' + esc(text)).join('')}</span></div>`;
+  }
+
+  const canRank = r => !r.zeroReward && r.reward > 0;
   function resultCard(r, idx, isBest, q, opts) {
     opts = opts || {};
     const c = r.card, rule = r.rule || {};
     // 指定通路提示（非指定商家僅一般費率）不顯示切換提示，避免誤以為切方案就能拿到加碼
-    const needSwitch = !r.zeroReward && !isExpired(r, q) && rule.plan && !['一般消費'].includes(rule.plan) &&
+    const ranked = canRank(r);
+    const showPlan = ranked && !isExpired(r, q) && rule.plan && !['一般消費'].includes(rule.plan) &&
       !(r.conditionalUpside && r.conditionalUpside.kind === 'designated');
+    const activityPlan = rule.activity || rule.postingUntil || rule.claimRequired || rule.coupon?.fixedReward != null ||
+      r.prerequisite?.id === 'pandapay-binding';
     const expired = isExpired(r, q);
     const diff = difficultyOf(r);
     const overseas = !!(q && q.country && q.country !== 'TW');
@@ -325,24 +390,15 @@
     const headline = overseas ? netReward : r.reward;
     const feeText = opts.recommended ? annualFeeText(c) : '';
     const verified = cardVerifiedAt(c, r);
-    // 固定金額現折券與點數回饋分開顯示，不得標成固定百分比（如 DAWAY 滿萬現折300不是+3%）
-    const fixedCoupon = r.coupon && r.coupon.fixedReward != null ? r.coupon : null;
-    const fixedConditional = r.conditionalCoupon && r.conditionalCoupon.fixedReward != null ? r.conditionalCoupon : null;
-    const exhaustedCoupon = r.exhaustedCoupon || null;
-    const fixedExhausted = exhaustedCoupon && exhaustedCoupon.fixedReward != null ? exhaustedCoupon : null;
-    const unconfirmedCoupon = r.conditionalCoupon && r.conditionalCoupon.status === 'unconfirmed' ? r.conditionalCoupon : null;
-    const effRate = (typeof r.effectiveRate === 'number') ? r.effectiveRate
-      : ((q && q.amount) ? Math.round(r.reward / q.amount * 10000) / 100 : r.rate);
+    // 固定贈點與現折不換算為百分比。未確認的券不加到本筆回饋率。
     const ratePill = r.zeroReward ? '回饋率 0%（無回饋）'
-      : fixedCoupon ? `點數回饋 ${r.baseRate}%＋領券現折 ${money(r.couponReward)}（約 ${effRate}%）`
+      : r.fixedReward > 0 ? `固定贈 ${r.fixedReward} 點`
+      : r.coupon?.fixedReward != null ? `點數回饋 ${r.baseRate}%＋領券現折 ${money(r.couponReward)}`
       : r.coupon ? `領券後 ${r.rate}%（原 ${r.baseRate}%＋${r.coupon.boost}%）`
-      : fixedExhausted ? `點數回饋 ${r.rate}%（現折券已用完，未計入）`
-      : exhaustedCoupon ? `回饋率 ${r.rate}%（加碼券已用完，未計入）`
-      : fixedConditional && unconfirmedCoupon ? `點數回饋 ${r.rate}%（有可用券時現折 ${money(r.conditionalCouponReward)}，未計入預估）`
-      : fixedConditional ? `點數回饋 ${r.rate}%（單筆滿 ${money(fixedConditional.thresholdAmount || 0)} 領券現折 ${money(r.conditionalCouponReward)}）`
-      : unconfirmedCoupon ? `回饋率 ${r.rate}%（有可用券時最高 ${r.potentialRate}%）`
+      : r.exhaustedCoupon ? `回饋率 ${r.rate}%（券已用完，未計入）`
+      : r.conditionalCoupon ? `回饋率 ${r.rate}%（券未計入）`
       : (r.conditionalUpside && r.conditionalUpside.kind === 'designated') ? `回饋率 ${r.rate}%（指定通路最高 ${r.potentialRate}%）`
-      : (r.conditionalCoupon || r.conditionalUpside) ? `回饋率 ${r.rate}%（達標後最高 ${r.potentialRate}%）`
+      : r.conditionalUpside ? `回饋率 ${r.rate}%（達標後最高 ${r.potentialRate}%）`
       : r.baseExpired ? `回饋率 待確認（原 ${r.potentialRate}% 已到期，未計入）`
       : expired ? `回饋率 ${r.rate}%（加碼已到期，未計入）`
       : `回饋率 ${r.rate}%`;
@@ -350,36 +406,21 @@
     const expiredNoteHtml = expired
       ? `<div class="coupon-note exhausted-note">${ic('clock')}<span><strong>${esc(r.expiredNote || '權益已到期，新權益待確認，加碼未計入預估')}</strong>；${r.baseExpired ? '基本回饋亦已到期，預估與排名均未計入' : '預估僅計存續基本回饋，排名亦同'}，請查銀行新權益公告。</span></div>`
       : '';
-    const couponNote = !r.coupon ? ''
-      : fixedCoupon ? `<div class="coupon-note">${ic('ticket')}<span><strong>領券現折：${esc(fixedCoupon.name || 'App優惠券')} 現折 ${money(r.couponReward)}</strong>（固定金額，非百分比；點數回饋另計 ${money(r.baseReward)}）<br>領取：${esc(fixedCoupon.claim || '於銀行App領取優惠券')}${fixedCoupon.validity ? `<br>效期：${esc(fixedCoupon.validity)}` : ''}${fixedCoupon.note ? `<br>${esc(fixedCoupon.note)}` : ''}</span></div>`
-      : `<div class="coupon-note">${ic('ticket')}<span><strong>領券加碼：${esc(r.coupon.name || 'App優惠券')} +${r.coupon.boost}%</strong>（本次加碼 ${money(r.couponReward)}）<br>領取：${esc(r.coupon.claim || '於銀行App領取優惠券')}${r.coupon.validity ? `<br>效期：${esc(r.coupon.validity)}` : ''}${r.coupon.note ? `<br>${esc(r.coupon.note)}` : ''}</span></div>`;
-    const conditionalNote = !r.conditionalCoupon ? ''
-      : fixedConditional && unconfirmedCoupon ? `<div class="coupon-note conditional-note">${ic('ticket')}<span><strong>有可用券時現折：${esc(fixedConditional.name || 'App優惠券')}</strong>（${fixedConditional.thresholdAmount ? `單筆滿 ${money(fixedConditional.thresholdAmount)} ` : ''}現折 ${money(r.conditionalCouponReward)}；券狀態未確認，未計入預估與排名）${fixedConditional.statusNote ? `<br>${esc(fixedConditional.statusNote)}` : ''}<br>領取：${esc(fixedConditional.claim || '於銀行App領取優惠券')}${fixedConditional.validity ? `<br>效期：${esc(fixedConditional.validity)}` : ''}${fixedConditional.note ? `<br>${esc(fixedConditional.note)}` : ''}</span></div>`
-      : fixedConditional ? `<div class="coupon-note conditional-note">${ic('ticket')}<span><strong>滿額領券現折：${esc(fixedConditional.name || 'App優惠券')}</strong>（單筆滿 ${money(fixedConditional.thresholdAmount || 0)} 現折 ${money(r.conditionalCouponReward)}，本次未達門檻、未計入預估）<br>領取：${esc(fixedConditional.claim || '於銀行App領取優惠券')}${fixedConditional.validity ? `<br>效期：${esc(fixedConditional.validity)}` : ''}${fixedConditional.note ? `<br>${esc(fixedConditional.note)}` : ''}</span></div>`
-      : unconfirmedCoupon ? `<div class="coupon-note conditional-note">${ic('ticket')}<span><strong>有可用券時領券加碼：${esc(r.conditionalCoupon.name || 'App優惠券')} +${r.conditionalCoupon.boost}%</strong>（有可用券時加 ${money(r.conditionalCouponReward)}；券狀態未確認，未計入預估與排名）${r.conditionalCoupon.statusNote ? `<br>${esc(r.conditionalCoupon.statusNote)}` : ''}<br>領取：${esc(r.conditionalCoupon.claim || '於銀行App領取優惠券')}${r.conditionalCoupon.validity ? `<br>效期：${esc(r.conditionalCoupon.validity)}` : ''}${r.conditionalCoupon.note ? `<br>${esc(r.conditionalCoupon.note)}` : ''}</span></div>`
-      : `<div class="coupon-note conditional-note">${ic('ticket')}<span><strong>達標後領券加碼：${esc(r.conditionalCoupon.name || 'App優惠券')} +${r.conditionalCoupon.boost}%</strong>（達標後加 ${money(r.conditionalCouponReward)}，未計入預估）<br>領取：${esc(r.conditionalCoupon.claim || '於銀行App領取優惠券')}${r.conditionalCoupon.validity ? `<br>效期：${esc(r.conditionalCoupon.validity)}` : ''}${r.conditionalCoupon.note ? `<br>${esc(r.conditionalCoupon.note)}` : ''}</span></div>`;
-    const exhaustedNote = !exhaustedCoupon ? ''
-      : fixedExhausted ? `<div class="coupon-note exhausted-note">${ic('ticket')}<span><strong>現折券已用完：${esc(fixedExhausted.name || 'App優惠券')}</strong>（${fixedExhausted.thresholdAmount ? `單筆滿 ${money(fixedExhausted.thresholdAmount)} ` : ''}現折 ${money(r.exhaustedCouponReward)}；${esc(fixedExhausted.statusNote || '券已用完')}，未計入預估與排名）${fixedExhausted.validity ? `<br>效期：${esc(fixedExhausted.validity)}` : ''}${fixedExhausted.note ? `<br>${esc(fixedExhausted.note)}` : ''}</span></div>`
-      : `<div class="coupon-note exhausted-note">${ic('ticket')}<span><strong>加碼券已用完：${esc(exhaustedCoupon.name || 'App優惠券')} +${exhaustedCoupon.boost}%</strong>（${esc(exhaustedCoupon.statusNote || '券已用完')}，未計入預估與排名）${exhaustedCoupon.validity ? `<br>效期：${esc(exhaustedCoupon.validity)}` : ''}${exhaustedCoupon.note ? `<br>${esc(exhaustedCoupon.note)}` : ''}</span></div>`;
-    // 資格前提（綁定/自扣/等級）：資格未知為條件估算，警示 chip 直接放在回饋金額旁，
-    // 不用展開備註就能判斷（如 foodpanda 須綁定有效 pandapay 才能入帳至錢包，基本1%亦然）
-    const prereq = (!expired && !r.zeroReward)
-      ? (r.prerequisite || rule.prerequisite || c.prerequisite || null) : null;
-    const prereqChip = prereq
-      ? `<span class="prereq-chip${prereq.kind === 'zero' ? ' zero' : ''}" role="note">${ic('alert')}<span>${esc(prereq.chipText || prereq.failText || prereq.label || '')}</span></span>` : '';
-    const rewardLabel = prereq
+    const prereq = r.prerequisite || (!expired && !r.zeroReward && (rule.prerequisite || c.prerequisite));
+    const rewardLabel = r.conditionalEstimate || prereq
       ? (overseas ? '條件估算淨回饋（扣手續費）' : '條件估算回饋')
       : (overseas ? '淨回饋（扣手續費）' : '預估回饋');
-    return `<article class="card-item ${isBest ? 'best' : ''} ${expired ? 'expired' : ''}" style="animation-delay:${Math.min(idx * 60, 360)}ms">
+    return `<article data-card-id="${esc(c.id)}" class="card-item ${isBest ? 'best' : ''} ${expired ? 'expired' : ''}" style="animation-delay:${Math.min(idx * 60, 360)}ms">
       ${isBest ? `<span class="best-ribbon">${ic('trophy')}最推薦</span>` : ''}
       <div class="result-head">
-        <span class="rank-badge ${idx < 3 ? 'rank-' + (idx + 1) : ''}" aria-label="第 ${idx + 1} 名">${idx + 1}</span>
+        ${ranked ? `<span class="rank-badge ${idx < 3 ? 'rank-' + (idx + 1) : ''}" aria-label="第 ${idx + 1} 名">${idx + 1}</span>`
+          : '<span class="rank-badge" aria-label="未列入排名">—</span>'}
         <div class="result-title">
           <div class="card-title">${esc(c.bank)} ${esc(c.name)}</div>
           <div class="bank-line">${esc(c.rewardType)}</div>
           <div class="badge-row">
-            <span class="tag diff ${DIFF_CLASS[diff] || ''}">${esc(diff)}</span>
-            ${r.zeroReward ? '<span class="tag bad">此付款方式無回饋</span>' : ''}
+            ${ranked ? `<span class="tag diff ${DIFF_CLASS[diff] || ''}">${esc(diff)}</span>` : ''}
+            ${r.zeroReward ? '<span class="tag bad">此筆無回饋</span>' : ''}
             ${expired ? '<span class="tag bad">權益已到期／待確認</span>' : ''}
             ${c.lounge ? '<span class="tag good">貴賓室</span>' : ''}${c.transfer ? '<span class="tag good">機場接送</span>' : ''}
           </div>
@@ -387,15 +428,18 @@
         <div class="reward-box">
           <div class="reward-label">${rewardLabel}</div>
           <div class="reward-big">${money(headline)}</div>
-          <span class="rate-pill">${esc(ratePill)}</span>
-          ${prereqChip}
+          <span class="rate-pill${ranked ? '' : ' inactive'}">${esc(ratePill)}</span>
+          ${prerequisiteChip(prereq)}
         </div>
       </div>
-      ${needSwitch ? `<div class="switch-note">${ic('swap')}<span>刷之前要先切換至「${esc(rule.plan)}」方案（或符合該方案條件）</span></div>` : ''}
+      ${claimChoices(r)}
+      ${postingField(r, q)}
+      ${(r.pendingNotes || []).map(text => `<div class="coupon-note conditional-note claim-pending">${ic('alert')}<span>${esc(text)}</span></div>`).join('')}
+      ${showPlan ? (activityPlan
+        ? `<div class="switch-note">${ic('card')}<span>適用方案：${esc(rule.plan)}</span></div>`
+        : `<div class="switch-note">${ic('swap')}<span>刷之前要先切換至「${esc(rule.plan)}」方案（或符合該方案條件）</span></div>`) : ''}
       ${expiredNoteHtml}
-      ${couponNote}
-      ${conditionalNote}
-      ${exhaustedNote}
+      ${couponDetails(r)}
       ${r.conditionalUpside ? `<div class="coupon-note conditional-note">${ic('ticket')}<span><strong>${r.conditionalUpside.kind === 'designated' ? '指定通路加碼' : '達標後加碼'} +${r.conditionalUpside.boost}%</strong>（${esc(r.conditionalUpside.label || '達標後')}加 ${money(r.conditionalUpsideReward)}，未計入預估）${r.conditionalUpside.note ? `<br>${esc(r.conditionalUpside.note)}` : ''}</span></div>` : ''}
       <dl class="cond">
         ${showFx ? `<div class="cond-row"><dt>回饋</dt><dd>${money(r.reward)}</dd></div>
@@ -403,7 +447,7 @@
         <div class="cond-row net-row"><dt>淨回饋</dt><dd>${money(netReward)}</dd></div>` : ''}
         <div class="cond-row"><dt>適用條件</dt><dd>${esc(r.conditionsText != null ? r.conditionsText : (rule.conditions || '依銀行公告'))}</dd></div>
         ${capRowsHtml(r)}
-        <div class="cond-row"><dt>權益到期</dt><dd>${esc(c.benefitExpiry)}${expiryTag(c)}</dd></div>
+        <div class="cond-row"><dt>權益到期</dt><dd>${esc(r.expiry || c.benefitExpiry)}${expiryTag(c, r.expiry || c.benefitExpiry)}</dd></div>
         ${feeText ? `<div class="cond-row"><dt>年費</dt><dd>${esc(feeText)}</dd></div>` : ''}
         ${(r.noteText != null ? r.noteText : c.note) ? `<div class="cond-row"><dt>提醒</dt><dd>${esc(r.noteText != null ? r.noteText : c.note)}</dd></div>` : ''}
       </dl>
@@ -415,9 +459,10 @@
     </article>`;
   }
 
-  function renderResultsInto(containerId, q) {
+  function renderResultsInto(containerId, q, claims = { couponClaims: {}, activityClaims: {}, postingDate: '' }) {
     const owned = getOwned();
-    const res = E.rankCards(DATA, owned, q, sortState.key, sortState.dir);
+    // 選填狀態只跟隨本次結果與排序，不從儲存空間還原，也不寫入分享連結。
+    const res = E.rankCards(DATA, owned, { ...q, ...claims }, sortState.key, sortState.dir);
     // 最省事優先與已到期降權：引擎已處理時此處結果一致，舊引擎時作為 fallback
     const adjust = (list) => {
       let out = [...(list || [])];
@@ -433,6 +478,7 @@
     const el = document.getElementById(containerId);
     const countryName = (DATA.countries.find((c) => c.code === res.query.country) || {}).name || res.query.country;
     let html = `<section class="panel"><h2><span class="h-ic">${ic('trophy')}</span>查詢結果</h2>
+      <span class="sr-only claim-status" role="status"></span>
       <div class="scenario-bar" aria-label="本次查詢情境">
         <span class="s-item">${ic('search')}${esc(res.query.keyword || res.query.category)}</span>
         <span class="s-item">${esc(res.query.category)}</span>
@@ -446,7 +492,7 @@
         <button type="button" class="btn secondary small share-btn" id="${containerId}Share" aria-label="分享這次查詢，複製連結">${ic('share')}分享</button>
       </div>
       <div class="section-head"><h3>${ic('card')}您已登錄的卡片</h3>
-        <span class="section-count">${owned.length ? `共 ${res.owned.length} 張符合` : '尚未登錄'}</span></div>`;
+        <span class="section-count">${owned.length ? `共 ${res.owned.length} 張` : '尚未登錄'}</span></div>`;
     if (!owned.length) {
       html += emptyState('card', '您目前尚未登錄卡片',
         '先登錄您有的卡，之後查詢就會直接幫您挑最划算的一張。登錄不記名、不需要卡號。',
@@ -455,7 +501,13 @@
       html += emptyState('search', '沒有符合的回饋規則',
         '您登錄的卡片在此情境沒有符合的回饋，換個關鍵字或類別再試試。', null, null);
     } else {
-      html += `<div class="result-list">${res.owned.map((r, i) => resultCard(r, i, i === 0 && sortState.key === 'reward' && sortState.dir === 'desc' && !isExpired(r, res.query), res.query, { page: location.hash })).join('')}</div>`;
+      let rank = 0;
+      html += `<div class="result-list">${res.owned.map((r, i) => {
+        const best = i === 0 && sortState.key === 'reward' && sortState.dir === 'desc' && r.bestEligible === true;
+        const row = resultCard(r, rank, best, res.query, { page: location.hash });
+        if (canRank(r)) rank++;
+        return row;
+      }).join('')}</div>`;
     }
     html += `<div class="recommend-head">
         <div><h3>${ic('spark')}推薦您申辦</h3>
@@ -464,10 +516,56 @@
       </div>`;
     html += res.recommended.length
       ? `<div class="result-list recommend-list">${res.recommended.map((r, i) => resultCard(r, i, false, res.query, { recommended: true, page: location.hash })).join('')}</div>`
-      : `<div style="margin-top:14px">${emptyState('check', '目前沒有其他推薦卡片', '您登錄的卡已經涵蓋這個情境的好選擇。', null, null)}</div>`;
+      : `<div style="margin-top:14px">${emptyState('check', '目前沒有其他推薦卡片', '這次沒有其他可確認正回饋的申辦建議。', null, null)}</div>`;
     html += `<p class="meta" style="margin-top:18px">${esc(DATA.disclaimer)}</p></section>`;
     el.innerHTML = html;
-    bindSort(containerId, () => renderResultsInto(containerId, q));
+    bindSort(containerId, () => renderResultsInto(containerId, q, claims));
+    // 重排時跟著原卡片移動，鍵盤使用者可以繼續切換，不必從頁首重新尋找。
+    function recalculate(control, change, findControl) {
+      const cardId = control.closest('[data-card-id]').dataset.cardId;
+      const y = control.getBoundingClientRect().top;
+      renderResultsInto(containerId, q, { ...claims, ...change });
+      el.querySelector('.panel').classList.add('claim-updated');
+      const card = Array.from(el.querySelectorAll('[data-card-id]')).find(item => item.dataset.cardId === cardId);
+      const next = card && findControl(card);
+      if (next) {
+        next.focus({ preventScroll: true });
+        // 避免在橫向手機上，試算金額剛好躲到頂欄底下。
+        const rect = next.getBoundingClientRect();
+        const above = rect.top - card.querySelector('.reward-label').getBoundingClientRect().top;
+        const start = document.querySelector('.topbar').offsetHeight + 8;
+        const end = window.innerHeight - document.querySelector('.bottom-nav').offsetHeight - rect.height - 8;
+        const targetY = Math.min(end, Math.max(y, above + start));
+        if (above + start > end) {
+          const hint = next.closest('.claim-choice, .posting-choice').querySelector('.claim-title span');
+          hint.textContent = '本次估算 ' + card.querySelector('.reward-big').textContent;
+        }
+        window.scrollBy({ top: next.getBoundingClientRect().top - targetY, behavior: 'instant' });
+      }
+      const status = el.querySelector('.claim-status');
+      requestAnimationFrame(() => {
+        status.textContent = card
+          ? ['.card-title', '.reward-label', '.reward-big'].map(s => card.querySelector(s).textContent).join('，')
+          : '已重新計算，這張卡已不在推薦清單內';
+      });
+    }
+    el.querySelectorAll('.claim-choice button').forEach(button => button.addEventListener('click', () => {
+      if (button.getAttribute('aria-pressed') === 'true') return;
+      const { claimKind, claimKey } = button.closest('.claim-choice').dataset;
+      const { claimValue } = button.dataset;
+      const field = claimKind === 'coupon' ? 'couponClaims' : 'activityClaims';
+      const change = { [field]: { ...claims[field], [claimKey]: claimValue === 'true' } };
+      recalculate(button, change, card => {
+        const target = Array.from(card.querySelectorAll('.claim-choice')).find(group =>
+          group.dataset.claimKey === claimKey && group.dataset.claimKind === claimKind);
+        return target?.querySelector(`[data-claim-value="${claimValue}"]`);
+      });
+    }));
+    el.querySelectorAll('.claim-posting-date').forEach(input => input.addEventListener('change', () => {
+      const valid = input.validity.valid;
+      recalculate(input, { postingDate: valid ? input.value : '' }, card => card.querySelector('.claim-posting-date'));
+      if (!valid) toast('入帳日不能早於消費日，已清空入帳日');
+    }));
     const shareBtn = document.getElementById(containerId + 'Share');
     if (shareBtn) shareBtn.addEventListener('click', async () => {
       const url = shareUrlFor(res.query);
@@ -773,6 +871,20 @@
   }
 
   /* ---------- 我的組合分析 ---------- */
+  function improvementSummary(improvements) {
+    if (!improvements?.length) return '整體回饋提升';
+    // 同一張推薦卡的多個類別可能共用同一自扣前提，同組只顯示一次。
+    const groups = new Map();
+    for (const im of improvements) {
+      const key = prerequisiteText(im.prerequisite);
+      if (!groups.has(key)) groups.set(key, { prerequisite: im.prerequisite, rates: [] });
+      groups.get(key).rates.push(`${im.category} ${im.fromRate ? im.fromRate + '%' : '無'} → ${im.toRate}%`);
+    }
+    return Array.from(groups.values(), ({ prerequisite, rates }) =>
+      `<div class="improvement">${prerequisite ? '條件估算　' : ''}${esc(rates.join('、'))}${prerequisiteChip(prerequisite)}</div>`
+    ).join('');
+  }
+
   function cardObj(x) {
     if (!x) return null;
     return typeof x === 'object' ? x : DATA.cards.find((c) => c.id === x) || null;
@@ -836,10 +948,12 @@
           const net = best && typeof best.netReward === 'number' ? best.netReward : (best ? best.reward : null);
           return `<article class="coverage-card ${cov.gap ? 'gap' : ''}">
             <div class="coverage-head"><b>${esc(cov.category)}</b>
-              ${cov.gap ? '<span class="tag warn">缺口</span>' : '<span class="tag good">已涵蓋</span>'}</div>
+              ${cov.gap ? '<span class="tag warn">缺口</span>' : best?.conditionalEstimate
+                ? '<span class="tag warn">資格待確認</span>' : '<span class="tag good">已涵蓋</span>'}</div>
             ${best && c ? `
               <div class="coverage-card-name">${esc(c.bank)} ${esc(c.name)}</div>
-              <div class="coverage-rate"><b>${best.rate}%</b><span>回饋率${net != null ? `・約 ${money(net)}` : ''}</span></div>
+              <div class="coverage-rate"><b>${best.rate}%</b><span>${best.conditionalEstimate ? '條件估算' : '回饋率'}${net != null ? `・約 ${money(net)}` : ''}</span></div>
+              ${prerequisiteChip(best.prerequisite)}
               <div class="coverage-bar" aria-hidden="true"><i style="width:${Math.max(4, Math.min(100, Math.round(best.rate / 6 * 100)))}%"></i></div>
               <div class="badge-row">
                 ${best.payment && best.payment !== '實體刷卡' ? `<span class="tag">需用 ${esc(best.payment)}</span>` : ''}
@@ -871,8 +985,7 @@
               </div>
             </div>
             <dl class="cond">
-              <div class="cond-row"><dt>能改善</dt><dd>${(rec.improves || []).map((im) =>
-                `${esc(im.category)} ${im.fromRate ? im.fromRate + '%' : '無'} → ${im.toRate}%`).join('；') || '整體回饋提升'}</dd></div>
+              <div class="cond-row"><dt>能改善</dt><dd>${improvementSummary(rec.improves)}</dd></div>
               <div class="cond-row"><dt>權益到期</dt><dd>${esc(c.benefitExpiry)}${expiryTag(c)}</dd></div>
             </dl>
             <div class="card-foot">

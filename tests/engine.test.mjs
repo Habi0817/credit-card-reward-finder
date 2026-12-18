@@ -5,6 +5,26 @@ const require = createRequire(import.meta.url);
 const DATA = require('../js/data.js');
 const E = require('../js/engine.js');
 
+// 從該卡當次查詢的選項取得識別碼。券或活動必須能單獨確認，不替其他資格作答。
+function withClaim(id, kind, query, data = DATA) {
+  const card = data.cards.find(c => c.id === id);
+  const choices = E.bestForCard(card, query, data).claimOptions.filter(o => o.kind === kind);
+  assert.equal(choices.length, 1, id + ' 應有唯一的 ' + kind + ' 選項');
+  assert.equal(choices[0].checked, null);
+  const field = kind === 'coupon' ? 'couponClaims' : 'activityClaims';
+  return { ...query, [field]: { [choices[0].key]: true } };
+}
+
+// 金額與跨期測例共用。只有活動中的樣本確認該期名額，12 月另明示加碼入帳日。
+function foodpandaPurchase(amount, date, keyword = 'foodpanda') {
+  const q = { keyword, category: '外送', payment: '實體刷卡', amount, country: 'TW', currency: 'TWD', date };
+  if (date === '2026-12-15' || date === '2026-12-16') {
+    return withClaim('ctbc-foodpanda', 'activity', { ...q, postingDate: '2026-12-22' });
+  }
+  if (date === '2027-01-01') return withClaim('ctbc-foodpanda', 'activity', q);
+  return q;
+}
+
 test('資料完整：至少 19 張卡且每張有官方連結與到期日', () => {
   assert.ok(DATA.cards.length >= 19);
   for (const c of DATA.cards) {
@@ -57,10 +77,10 @@ test('日本情境與 PayPay 付款方式', () => {
 });
 
 test('偶數日規則只在偶數日適用', () => {
-  const odd = E.rankCards(DATA, ['ubot-laidian'],
-    { keyword: '', category: '餐飲', amount: 1000, payment: 'LINE Pay', country: 'TW', date: '2026-12-13' });
-  const even = E.rankCards(DATA, ['ubot-laidian'],
+  const q = withClaim('ubot-laidian', 'activity',
     { keyword: '', category: '餐飲', amount: 1000, payment: 'LINE Pay', country: 'TW', date: '2026-12-14' });
+  const odd = E.rankCards(DATA, ['ubot-laidian'], { ...q, date: '2026-12-13' });
+  const even = E.rankCards(DATA, ['ubot-laidian'], q);
   assert.ok(even.owned[0].rate > odd.owned[0].rate);
 });
 
@@ -124,7 +144,7 @@ test('difficultyOf：推導、優先序與明確欄位覆寫', () => {
   assert.equal(E.difficultyOf({ difficulty: '需達標', prerequisite: prereq }).label, '需達標');
 });
 
-test('rankCards 新欄位與 expired 降級排序（owned 與 recommended）', () => {
+test('rankCards 新欄位與 過期卡保留於持卡末位並標待確認，申辦榜排除', () => {
   const data = fixtureData([
     fixtureCard('expired-high', [rule({ rate: 10 })], { benefitExpiry: '2020-01-01', verifiedAt: '2025-06-01' }),
     fixtureCard('fresh-low', [rule({ rate: 1 })]),
@@ -135,9 +155,11 @@ test('rankCards 新欄位與 expired 降級排序（owned 與 recommended）', (
     { keyword: '', category: '一般消費', amount: 1000, country: 'TW', date: '2026-12-14' }, 'rate', 'desc');
   // 已過期即使回饋率最高也排在未過期之後
   assert.deepEqual(res.owned.map((r) => r.card.id), ['fresh-low', 'expired-high']);
-  assert.deepEqual(res.recommended.map((r) => r.card.id), ['fresh-rec', 'expired-rec']);
+  assert.deepEqual(res.recommended.map((r) => r.card.id), ['fresh-rec']);
   const exp = res.owned[1];
   assert.equal(exp.expired, true);
+  assert.match(exp.expiredNote, /待確認/);
+  assert.equal(exp.bestEligible, false);
   assert.equal(res.owned[0].expired, false);
   assert.equal(exp.difficulty, '無腦刷');
   assert.equal(exp.difficultyLevel, 0);
@@ -313,12 +335,15 @@ test('關鍵字辨識付款方式：icash Pay 全家、PX Pay Plus 與 PX Pay �
 });
 
 test('icash Pay / OPEN錢包 / iPASS MONEY 綁卡規則命中', () => {
-  const icash = E.rankCards(DATA, ['hsbc-liveplus'], { keyword: '7-ELEVEN', category: '超商', payment: 'icash Pay', amount: 200, country: 'TW', date: '2026-12-14' });
+  const icash = E.rankCards(DATA, ['hsbc-liveplus'], withClaim('hsbc-liveplus', 'activity',
+    { keyword: '7-ELEVEN', category: '超商', payment: 'icash Pay', amount: 200, country: 'TW', date: '2026-12-14' }));
   assert.equal(icash.owned[0].rate, 10);
   assert.equal(icash.owned[0].reward, 20);
-  const open = E.rankCards(DATA, ['ubot-laidian'], { keyword: '7-11', category: '超商', payment: 'OPEN錢包', amount: 200, country: 'TW', date: '2026-12-14' });
+  const open = E.rankCards(DATA, ['ubot-laidian'], withClaim('ubot-laidian', 'activity',
+    { keyword: '7-11', category: '超商', payment: 'OPEN錢包', amount: 200, country: 'TW', date: '2026-12-14' }));
   assert.equal(open.owned[0].rate, 10);
-  const ipass = E.rankCards(DATA, ['ubot-jiho'], { keyword: '', category: '餐飲', payment: 'iPASS MONEY', amount: 500, country: 'TW', date: '2026-12-14' });
+  const ipass = E.rankCards(DATA, ['ubot-jiho'], withClaim('ubot-jiho', 'activity',
+    { keyword: '', category: '餐飲', payment: 'iPASS MONEY', amount: 500, country: 'TW', date: '2026-12-14' }));
   assert.equal(ipass.owned[0].rate, 10);
   assert.equal(ipass.owned[0].reward, 50); // 每月上限 50 點封頂
 });
@@ -329,9 +354,11 @@ test('通用行動支付標記與指定支付名單', () => {
   assert.equal(E.paymentMatches({ payments: ['行動支付'] }, '橘子支付'), true);
   assert.equal(E.paymentMatches({ payments: ['行動支付'] }, '實體刷卡'), false);
   // 凱基魔Buy 名單含橘子支付/歐付寶/icash Pay，不含 Samsung Pay
-  const gama = E.rankCards(DATA, ['kgi-more-buy'], { keyword: '', category: '餐飲', payment: '橘子支付', amount: 5000, country: 'TW', date: '2026-12-14' });
+  const registered = withClaim('kgi-more-buy', 'activity',
+    { keyword: '', category: '餐飲', payment: '橘子支付', amount: 5000, country: 'TW', date: '2026-12-14' });
+  const gama = E.rankCards(DATA, ['kgi-more-buy'], registered);
   assert.equal(gama.owned[0].rate, 4);
-  const samsung = E.rankCards(DATA, ['kgi-more-buy'], { keyword: '', category: '餐飲', payment: 'Samsung Pay', amount: 5000, country: 'TW', date: '2026-12-14' });
+  const samsung = E.rankCards(DATA, ['kgi-more-buy'], { ...registered, payment: 'Samsung Pay' });
   assert.equal(samsung.owned[0].rate, 0.7);
   // SPORT 指定支付含 Garmin Pay
   const garmin = E.rankCards(DATA, ['sinopac-sport'], { keyword: '', category: '餐飲', payment: 'Garmin Pay', amount: 1000, country: 'TW', date: '2026-12-14' });
@@ -352,7 +379,8 @@ test('領券加碼 coupon：疊加計算、雙上限、效期與範圍、難度�
     fixtureCard('coupon-card', [couponRule]),
     fixtureCard('plain-card', [rule({ rate: 3, categories: ['*'] })])
   ]);
-  const q = { keyword: '', category: '一般消費', payment: 'LINE Pay', amount: 10000, country: 'TW', date: '2026-12-14' };
+  const q = withClaim('coupon-card', 'coupon',
+    { keyword: '', category: '一般消費', payment: 'LINE Pay', amount: 10000, country: 'TW', date: '2026-12-14' }, data);
   const res = E.rankCards(data, ['coupon-card', 'plain-card'], q, 'reward', 'desc');
   const cp = res.owned.find((r) => r.card.id === 'coupon-card');
   assert.equal(cp.baseRate, 2.3);
@@ -377,8 +405,11 @@ test('領券加碼 coupon：疊加計算、雙上限、效期與範圍、難度�
   // coupon 範圍限定類別
   const scoped = rule({ rate: 4.5, categories: ['餐飲', '網購'],
     coupon: { boost: 3, cap: 300, categories: ['餐飲'], validUntil: '2026-12-31' } });
-  assert.equal(E.estimate(scoped, 10000, { category: '餐飲', date: '2026-12-14' }).couponReward, 300);
-  assert.equal(E.estimate(scoped, 10000, { category: '網購', date: '2026-12-14' }).couponReward, 0);
+  const scopedQuery = withClaim('scoped', 'coupon',
+    { claimCardId: 'scoped', country: 'TW', category: '餐飲', amount: 10000, date: '2026-12-14' },
+    fixtureData([fixtureCard('scoped', [scoped])]));
+  assert.equal(E.estimate(scoped, 10000, scopedQuery).couponReward, 300);
+  assert.equal(E.estimate(scoped, 10000, { ...scopedQuery, category: '網購' }).couponReward, 0);
   // rule validUntil / weekdays
   const wed = rule({ rate: 10, weekdays: [3], validUntil: '2026-12-31' });
   assert.equal(E.ruleMatches(wed, { category: '一般消費', country: 'TW', date: '2026-12-16' }), true); // 週三
@@ -437,15 +468,17 @@ test('重現查詢：蝦皮聯名卡每年上限、UniCard 餐飲券移至其他
 });
 
 test('適用券不變：UniCard 餐飲領券、Richart LINE Pay 領券仍加碼', () => {
-  const dining = E.rankCards(DATA, ['esun-unicard'], { keyword: '餐廳', category: '餐飲',
-    payment: '實體刷卡', amount: 10000, country: 'TW', date: '2026-12-14' }, 'reward', 'desc');
+  const dining = E.rankCards(DATA, ['esun-unicard'], withClaim('esun-unicard', 'coupon', {
+    keyword: '餐廳', category: '餐飲',
+    payment: '實體刷卡', amount: 10000, country: 'TW', date: '2026-12-14' }), 'reward', 'desc');
   assert.ok(dining.owned[0].coupon, '餐飲查詢應適用餐飲券');
   assert.match(dining.owned[0].conditionsText, /領券/);
   assert.ok(!dining.owned[0].otherOffers.some((o) => o.name === '國內餐飲領券加碼'));
   assert.ok(dining.owned[0].capRows.some((row) => row.label === '領券加碼上限' && row.text === 'NT$300'));
 
-  const richart = E.rankCards(DATA, ['taishin-richart'], { keyword: '', category: '一般消費',
-    payment: 'LINE Pay', amount: 10000, country: 'TW', date: '2026-12-14' }, 'reward', 'desc');
+  const richart = E.rankCards(DATA, ['taishin-richart'], withClaim('taishin-richart', 'coupon', {
+    keyword: '', category: '一般消費',
+    payment: 'LINE Pay', amount: 10000, country: 'TW', date: '2026-12-14' }), 'reward', 'desc');
   assert.equal(richart.owned[0].rate, 3.8);
   assert.equal(richart.owned[0].difficulty, '需領券');
 });
@@ -503,7 +536,10 @@ test('資格判定：蝦皮卡排除 LINE Pay/街口、未達標不以最高趴�
 });
 
 test('資格判定：UniCard 餐飲券付款認列與累積門檻條件式顯示', () => {
-  const base = { keyword: '享鴨', category: '餐飲', country: 'TW', currency: 'TWD', date: '2026-12-14' };
+  const base = withClaim('esun-unicard', 'coupon', {
+    keyword: '享鴨', category: '餐飲', country: 'TW', currency: 'TWD', date: '2026-12-14',
+    payment: '實體刷卡', amount: 5000
+  });
   // LINE Pay 不認列：5,000 不得加券150點，券移其他優惠
   const line = E.rankCards(DATA, ['esun-unicard'], { ...base, payment: 'LINE Pay', amount: 5000 });
   assert.equal(line.owned[0].coupon, null);
@@ -529,7 +565,10 @@ test('資格判定：UniCard 餐飲券付款認列與累積門檻條件式顯示
 });
 
 test('資格判定：Richart LINE Pay券幣別、逐筆捨去、Chill刷排除街口', () => {
-  const base = { keyword: '', category: '一般消費', payment: 'LINE Pay', country: 'TW', date: '2026-12-14' };
+  const base = withClaim('taishin-richart', 'coupon', {
+    keyword: '', category: '一般消費', payment: 'LINE Pay', country: 'TW', date: '2026-12-14',
+    amount: 1000, currency: 'TWD'
+  });
   const twd = E.rankCards(DATA, ['taishin-richart'], { ...base, amount: 1000, currency: 'TWD' });
   assert.equal(twd.owned[0].baseReward, 23);
   assert.equal(twd.owned[0].couponReward, 15);
@@ -557,12 +596,12 @@ test('資格判定：Richart LINE Pay券幣別、逐筆捨去、Chill刷排除�
 });
 
 test('條件式加碼泛化：DAWAY滿額券單筆門檻、CUBE券、保費新戶券不預先計入', () => {
-  // DAWAY 單筆滿10,000為查詢已知條件，計入現折300；外送平台排除（11月查詢，12月券已用完另見專測）
-  const daway = E.rankCards(DATA, ['sinopac-daway'],
+  // 11 月已持有可用券且單筆滿萬才現折，外送仍排除。
+  const claimed = withClaim('sinopac-daway', 'coupon',
     { keyword: '', category: '一般消費', payment: 'LINE Pay', amount: 10000, country: 'TW', date: '2026-11-15' });
+  const daway = E.rankCards(DATA, ['sinopac-daway'], claimed);
   assert.equal(daway.owned[0].couponReward, 300);
-  const dawayFood = E.rankCards(DATA, ['sinopac-daway'],
-    { keyword: 'foodpanda', category: '外送', payment: 'LINE Pay', amount: 10000, country: 'TW', date: '2026-11-15' });
+  const dawayFood = E.rankCards(DATA, ['sinopac-daway'], { ...claimed, keyword: 'foodpanda', category: '外送' });
   assert.equal(dawayFood.owned[0].couponReward, 0);
   // 保費新戶資格未知：+6%只條件式顯示，不進預估
   const premium = E.rankCards(DATA, ['taishin-richart'],
@@ -645,8 +684,11 @@ test('全額排除：蝦皮站內第三方支付回饋為0，站外與直接刷�
 });
 
 test('DAWAY固定現折（券可領時）：9999/10000/20000分開顯示點數與現折，不標固定百分比', () => {
-  // 11月查詢：12月券已公告用完（statusFrom 2026-12-01），可領情境以11月驗證
-  const base = { keyword: '', category: '一般消費', payment: 'LINE Pay', country: 'TW', currency: 'TWD', date: '2026-11-15' };
+  // 11 月已領券，未滿萬仍不現折。12 月公告用完另驗。
+  const base = withClaim('sinopac-daway', 'coupon', {
+    keyword: '', category: '一般消費', payment: 'LINE Pay', country: 'TW', currency: 'TWD',
+    amount: 10000, date: '2026-11-15'
+  });
   // NT$9,999：未滿萬無現折，只條件式提示；點數 基本0.5%≈50＋加碼1.5%≈150＝200
   const under = E.rankCards(DATA, ['sinopac-daway'], { ...base, amount: 9999 });
   assert.equal(under.owned[0].coupon, null);
@@ -687,7 +729,7 @@ test('DAWAY固定現折（券可領時）：9999/10000/20000分開顯示點數�
   assert.match(rows, /領券現折:NT\$300（單筆固定金額，非百分比）/);
   // 外送平台排除現折：券移其他優惠且以固定金額呈現，不帶百分比
   const food = E.rankCards(DATA, ['sinopac-daway'],
-    { keyword: 'foodpanda', category: '外送', payment: 'LINE Pay', amount: 10000, country: 'TW', date: '2026-11-15' });
+    { ...base, keyword: 'foodpanda', category: '外送', amount: 10000 });
   assert.equal(food.owned[0].couponReward, 0);
   const offer = food.owned[0].otherOffers.find((o) => o.name === 'LINE Pay滿萬折300券');
   assert.ok(offer);
@@ -736,8 +778,9 @@ test('券狀態：已用完不計入預估與排名，未確認條件式顯示',
   assert.ok(offer);
   assert.equal(offer.status, 'exhausted');
   assert.match(offer.statusNote, /已全數使用完畢/);
-  // 狀態期間外（11月）不受12月額滿影響，仍計入
-  const nov = E.rankCards(DATA, ['sinopac-daway'], { ...base, amount: 20000, date: '2026-11-15' });
+  // 11 月已領券，不受 12 月額滿影響。
+  const nov = E.rankCards(DATA, ['sinopac-daway'], withClaim('sinopac-daway', 'coupon',
+    { ...base, amount: 20000, date: '2026-11-15' }));
   assert.equal(nov.owned[0].reward, 700);
   assert.equal(nov.owned[0].exhaustedCoupon, null);
 
@@ -773,10 +816,8 @@ test('券狀態：已用完不計入預估與排名，未確認條件式顯示',
 test('foodpanda聯名卡：未滿288享2%、滿288享5%、加碼上限只套加碼', () => {
   // 中信官方條款：滿288最高5%、未滿288最高2%，皆含基本1%無上限；加碼4%/1%每戶每月合計上限200，
   // 全行總上限250萬；四捨五入至整數；前提已綁定有效pandapay、加碼額度未用完且活動未額滿。
-  const q = (amount, date, keyword) => ({ keyword: keyword || 'foodpanda', category: '外送',
-    payment: '實體刷卡', amount, country: 'TW', currency: 'TWD', date: date || '2026-12-15' });
-  const owned = (amount, date, keyword) =>
-    E.rankCards(DATA, ['ctbc-foodpanda'], q(amount, date, keyword)).owned[0];
+  const owned = (amount, date = '2026-12-15', keyword) =>
+    E.rankCards(DATA, ['ctbc-foodpanda'], foodpandaPurchase(amount, date, keyword)).owned[0];
   assert.equal(owned(287).reward, 6);   // 2%：287×2%=5.74→6（舊版只算一般1%→3）
   assert.equal(owned(287).rate, 2);
   assert.equal(owned(288, '2026-12-16').reward, 14); // 5%：14.4→14（分段各捨會變15）；12/17起加碼關閉見專測
@@ -794,8 +835,7 @@ test('foodpanda聯名卡：未滿288享2%、滿288享5%、加碼上限只套加�
 });
 
 test('跨年舊權益：到期加碼移出預估與排名，只留存續基本回饋', () => {
-  const q = (amount, date) => ({ keyword: 'foodpanda', category: '外送', payment: '實體刷卡',
-    amount, country: 'TW', currency: 'TWD', date });
+  const q = foodpandaPurchase;
   // 12/31 平台加碼已關閉（12/17~12/31），僅基本1%
   const before = E.rankCards(DATA, ['ctbc-foodpanda'], q(288, '2026-12-31')).owned[0];
   assert.equal(before.reward, 3);
@@ -862,7 +902,7 @@ test('基本回饋亦到期：有條款證據的卡1/1起估0待確認，排名�
     amount, country: 'TW', currency: 'TWD', date });
   // foodpanda 12/31 加碼關閉僅基本1%（3）；2027/1/1新活動接續5%（14），不再估0
   assert.equal(E.rankCards(DATA, ['ctbc-foodpanda'], q('foodpanda', '外送', 288, '2026-12-31')).owned[0].reward, 3);
-  const fp = E.rankCards(DATA, ['ctbc-foodpanda'], q('foodpanda', '外送', 288, '2027-01-01')).owned[0];
+  const fp = E.rankCards(DATA, ['ctbc-foodpanda'], foodpandaPurchase(288, '2027-01-01')).owned[0];
   assert.equal(fp.reward, 14);
   assert.equal(fp.baseExpired, false);
   // 同批稽核有證據者：中信 Agoda（A金計畫至12/31）、中信 LINE Pay（回饋計劃至12/31）、國泰蝦皮（站外0.5%活動至12/31）
@@ -872,8 +912,10 @@ test('基本回饋亦到期：有條款證據的卡1/1起估0待確認，排名�
     assert.equal(r.baseExpired, true, id);
     assert.equal(r.reward, 0, id);
     assert.match(r.expiredNote, /2027新權益待確認/, id);
-    // 到期日前仍正常估算
-    assert.ok(E.rankCards(DATA, [id], q(kw, cat, 1000, '2026-12-31')).owned[0].reward > 0, id);
+    // Agoda A 金另需在截止日前入帳，本例明示 12/31 當日已入帳。
+    const lastDay = q(kw, cat, 1000, '2026-12-31');
+    if (id === 'ctbc-agoda') lastDay.postingDate = '2026-12-31';
+    assert.ok(E.rankCards(DATA, [id], lastDay).owned[0].reward > 0, id);
   }
   // 無基本限期證據的卡保留存續基本回饋（UniCard 一般1%），不全面歸零
   const uni = E.rankCards(DATA, ['esun-unicard'], q('享鴨', '餐飲', 1000, '2027-01-01')).owned[0];
@@ -925,7 +967,7 @@ test('資格前提 prerequisite：foodpanda 基本1%亦須綁定 pandapay，條�
     '適用條件最前須寫前提，不得只藏在卡片備註：' + ue.conditionsText);
   // foodpanda NT$288：5%估14，難度需達標（更難者勝）但前提仍在
   const fp = E.rankCards(DATA, ['ctbc-foodpanda'],
-    q('foodpanda', '外送', 288, '2026-12-16')).owned[0];
+    foodpandaPurchase(288, '2026-12-16')).owned[0];
   assert.equal(fp.reward, 14);
   assert.equal(fp.difficulty, '需達標');
   assert.equal(fp.prerequisite.chipText, '須綁定有效 pandapay 才能入帳至錢包');
@@ -942,7 +984,7 @@ test('資格前提 prerequisite：foodpanda 基本1%亦須綁定 pandapay，條�
   assert.equal(exp.conditionalEstimate, false);
   // OPEN錢包 OPENPOINT 非胖達幣，不受 pandapay 前提影響
   const open = E.rankCards(DATA, ['ctbc-foodpanda'],
-    q('7-ELEVEN', '超商', 300, '2026-12-16', 'OPEN錢包')).owned[0];
+    withClaim('ctbc-foodpanda', 'activity', q('7-ELEVEN', '超商', 300, '2026-12-16', 'OPEN錢包'))).owned[0];
   assert.equal(open.reward, 30);
   assert.equal(open.prerequisite, null);
 });
@@ -1143,9 +1185,8 @@ test('CUBE趣旅行指定通路：非指定旅行社不給加碼，類別查詢�
 });
 
 test('foodpanda效期拆分：12/17~12/31加碼關閉僅1%，2027上半年新活動接續', () => {
-  const q = (amount, date) => ({ keyword: 'foodpanda', category: '外送', payment: '實體刷卡',
-    amount, country: 'TW', currency: 'TWD', date });
-  const owned = (amount, date) => E.rankCards(DATA, ['ctbc-foodpanda'], q(amount, date)).owned[0];
+  const owned = (amount, date) =>
+    E.rankCards(DATA, ['ctbc-foodpanda'], foodpandaPurchase(amount, date)).owned[0];
   // 矩陣：12/16加碼中、12/17與12/31關閉僅基本1%、2027/1/1新活動
   const matrix = { '2026-12-16': [6, 14, 25, 250], '2026-12-17': [3, 3, 5, 50],
     '2026-12-31': [3, 3, 5, 50], '2027-01-01': [6, 14, 25, 250] };
@@ -1181,8 +1222,13 @@ test('Richart天天刷指定商家：LINEGO+LINE Pay例外、非指定停車不�
   const uberLine = owned('Uber', 'LINE Pay');
   assert.equal(uberLine.rule.plan, 'Pay著刷');
   assert.equal(uberLine.reward, 23);
-  // 全家/7-11限台新Pay，實體卡不加碼
-  assert.equal(owned('全家', '實體刷卡', '超商').reward, 3);
+  // 暫依站內「實體卡不予回饋」估 0。原測試期待 3 元，待官方條款釐清。
+  const family = owned('全家', '實體刷卡', '超商');
+  assert.equal(family.reward, 0);
+  assert.equal(family.zeroReward, true);
+  assert.match(family.zeroRewardNote, /實體卡/);
+  assert.equal(family.bestEligible, false);
+  assert.equal(owned('全家', '台新Pay', '超商').reward, 38);
   assert.equal(owned('中油直營', '實體刷卡', '加油').reward, 33);
   assert.equal(owned('寶雅', '實體刷卡', '藥妝').reward, 33);
 });
