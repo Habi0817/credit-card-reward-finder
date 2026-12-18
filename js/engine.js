@@ -9,7 +9,7 @@
     ['好市多', 'costco'], ['宜家', 'ikea'], ['starbucks', '星巴克'],
     ['mcdonalds', '麥當勞'], ['kfc', '肯德基'], ['watsons', '屈臣氏'],
     ['cosmed', '康是美'], ['matsukiyo', '松本清'], ['donki', '唐吉訶德'],
-    ['小七', '7eleven'], ['711', '7eleven']
+    ['臺鐵', '台鐵'], ['小七', '7eleven'], ['711', '7eleven']
   ];
   function norm(s) {
     let t = String(s || '').normalize('NFKC').toLowerCase()
@@ -138,57 +138,111 @@
     return withFloor(level);
   }
 
-  function ruleMatches(rule, q, ignorePeriod = false) {
-    if (rule.currencies?.length && !rule.currencies.includes(q.currency)) return false;
-    if (rule.excludeCategories?.includes(q.category)) return false;
-    // 國家：TW 國內 / JP 日本 / OVERSEAS 國外 / * 不限
+  // 付款工具不等於實際交易型態。只用明示的門市／網路線索補足空值。
+  function channelOf(q) {
+    const kw = q.keyword || '';
+    const store = q.channel === 'store' || /實體(?:店|門市|賣場|$)|門市|店內|到店付款|自助加油|加油站/.test(kw);
+    const online = q.channel === 'online' || q.category === '網購' || /線上(?:購物|交易|消費|訂購|$)|網購|網路購物/.test(kw);
+    if (store && online) return 'conflict';
+    return store ? 'store' : online ? 'online' : '';
+  }
+
+  function hits(kw, names, positive = false) {
+    return !!kw && !!names?.some(name => {
+      const key = norm(name);
+      if (key.length === 1) return kw === key;
+      if (key === 'uber' && kw.includes('ubereats')) return false;
+      if (positive && ['非','不是','不適用'].some(prefix => kw.includes(prefix + key))) return false;
+      return !!key && kw.includes(key);
+    });
+  }
+
+  // 每個分支內的條件須全符合。避免把「A 店＋X」與「B 店＋Y」交叉套用。
+  function matchesAlternative(part, q, kw, channel) {
+    return (!part.channels || part.channels.includes(channel)) &&
+      (!part.categories || part.categories.includes(q.category)) &&
+      (!part.merchants || hits(kw, part.merchants, true)) &&
+      (!part.requireKeywords || hits(kw, part.requireKeywords, true)) &&
+      paymentMatches(part, q.payment);
+  }
+
+  function ruleMatches(rule, q, ignorePeriod = false, context = null) {
     const countries = rule.countries || ['*'];
-    const countryOk = countries.includes('*') ||
-      countries.includes(q.country) ||
-      (q.country !== 'TW' && countries.includes('OVERSEAS'));
-    if (!countryOk) return false;
-    // 類別或商家關鍵字
-    const cats = rule.categories || [];
-    const merchants = rule.merchants || [];
-    const kw = norm(q.keyword);
-    const merchantHit = kw && merchants.some((m) => rule.merchantMatch === 'keywordContains'
-      ? kw.includes(norm(m)) : containsEither(kw, norm(m)));
-    // 付款方式型規則（類別含「行動支付」且限定支付工具）：使用者選了該支付工具即適用，
-    // 不受消費類別限制（例如選 icash Pay 查餐飲，綁定加碼規則仍應命中）。
-    const paymentRuleHit = cats.includes('行動支付') && isMobilePayment(q.payment) &&
-      paymentMatches(rule, q.payment) &&
-      !(rule.excludePayments && rule.excludePayments.includes(q.payment));
-    // 已退出方案的通路（rule.excludeMerchants）：關鍵字命中即不適用，不得被類別規則誤命中。
-    // 比對須避免後綴誤判：「全聯」不得命中排除清單的「大全聯」（全聯 PX Pay 仍適用全支付方案），
-    // 故只接受關鍵字包含商家名，或關鍵字為商家名前綴且僅少一字（如「淘」→「淘寶」）。
-    if (kw && Array.isArray(rule.excludeMerchants) && rule.excludeMerchants.length &&
-        rule.excludeMerchants.some((m) => { const nm = norm(m);
-          return kw.includes(nm) || (nm.startsWith(kw) && nm.length - kw.length <= 1); })) return false;
-    const catOk = cats.includes('*') || (q.category && cats.includes(q.category)) || merchantHit || paymentRuleHit;
-    if (!catOk) return false;
-    // 商家限定規則（如威秀6折、foodpanda平台）必須命中商家關鍵字，僅類別相同不適用
-    if (rule.merchantOnly && !merchantHit) return false;
-    // 若規則限定商家且關鍵字明確不符、類別也只是一般消費，則不適用
-    if (merchants.length && kw && !merchantHit && q.category === '一般消費') return false;
-    // 付款方式（'行動支付' 為任一行動支付之通用標記）
-    if (!paymentMatches(rule, q.payment)) return false;
-    if (rule.excludePayments && q.payment && rule.excludePayments.includes(q.payment)) return false;
-    // 金額門檻
+    const overseas = !!q.country && q.country !== 'TW';
+    if (!(countries.includes('*') || countries.includes(q.country) ||
+          (overseas && countries.includes('OVERSEAS')))) return false;
+    if (rule.excludeCategories?.includes(q.category) || rule.excludePayments?.includes(q.payment)) return false;
     if (rule.minAmount && (q.amount || 0) < rule.minAmount) return false;
-    // 日期條件
-    const refDate = /^\d{4}-\d{2}-\d{2}/.test(q.date || '') ? q.date : todayISO();
-    if (!ignorePeriod && rule.validFrom && refDate < rule.validFrom) return false;
-    if (!ignorePeriod && rule.validUntil && refDate > rule.validUntil) return false;
-    if (q.date) {
-      const d = new Date(q.date + 'T12:00:00');
-      if (!isNaN(d)) {
-        const day = d.getDay();
-        if (rule.weekendOnly && !(day === 0 || day === 6)) return false;
-        if (rule.evenDayOnly && d.getDate() % 2 !== 0) return false;
-        if (Array.isArray(rule.weekdays) && rule.weekdays.length && !rule.weekdays.includes(day)) return false;
+    const date = /^\d{4}-\d{2}-\d{2}/.test(q.date || '') ? q.date : todayISO();
+    if (!ignorePeriod && ((rule.validFrom && date < rule.validFrom) || (rule.validUntil && date > rule.validUntil))) return false;
+
+    const kw = q.merchantKey ?? norm(q.keyword).replace(/王品瘋pay/g, '');
+    const channel = q.resolvedChannel ?? channelOf(q);
+    const merchants = rule.merchants || [];
+    const merchantHit = hits(kw, merchants, true);
+    const cats = rule.categories || [];
+    const payHit = paymentMatches(rule, q.payment);
+    if (rule.merchantOrPayment) {
+      if (!merchantHit && !payHit) return false;
+    } else {
+      if (!payHit) return false;
+      const paymentRuleHit = cats.includes('行動支付') && isMobilePayment(q.payment);
+      if (!(cats.includes('*') || cats.includes(q.category) || merchantHit || paymentRuleHit)) return false;
+    }
+    if (hits(kw, rule.excludeMerchants)) return false;
+    const paymentStores = rule.paymentMerchants?.[q.payment];
+    if (paymentStores && !hits(kw, paymentStores, true)) return false;
+    if (overseas && rule.foreignMerchants && !hits(kw, rule.foreignMerchants, true)) return false;
+
+    if (rule.weekendOnly || rule.weekdays?.length || rule.evenDayOnly) {
+      const day = new Date(date + 'T12:00:00Z').getUTCDay();
+      if ((rule.weekendOnly && day !== 0 && day !== 6) ||
+          (rule.weekdays?.length && !rule.weekdays.includes(day)) ||
+          (rule.evenDayOnly && Number(date.slice(8, 10)) % 2 !== 0)) {
+        if (merchantHit && rule.restrictionNote) context?.notes.add(rule.restrictionNote);
+        return false;
       }
     }
-    // 權益是否已過期（查詢日期晚於到期日則排除該規則所屬卡片權益，改以基本規則呈現並標示）
+
+    if (q.country === 'OTHER' && (rule.excludeCountries?.length ||
+        (channel !== 'online' && (rule.excludeStoreCountries?.length || rule.pendingStoreCountries?.length)))) {
+      context?.notes.add(rule.plan + '有地區限制，交易國家待確認，未計入');
+      return false;
+    }
+    if (rule.excludeCountries?.includes(q.country)) {
+      context?.notes.add(rule.plan + '不適用此地區，未計入');
+      return false;
+    }
+    if (channel !== 'online' && (rule.excludeStoreCountries?.includes(q.country) ||
+        rule.pendingStoreCountries?.includes(q.country))) {
+      context?.notes.add(rule.plan + (channel === 'store' && rule.excludeStoreCountries?.includes(q.country)
+        ? '排除此地區的門市交易，未計入' : '的地區或交易型態待確認，未計入'));
+      return false;
+    }
+    if (rule.currencies?.length && !rule.currencies.includes(q.currency)) return false;
+    if (rule.excludeCurrencies?.length && (!q.currency || rule.excludeCurrencies.includes(q.currency))) return false;
+    if (overseas && rule.excludeForeignCurrencies?.length &&
+        (!q.currency || rule.excludeForeignCurrencies.includes(q.currency))) return false;
+    if (rule.localCurrencies && (!q.currency || rule.localCurrencies[q.country] !== q.currency)) return false;
+
+    const designatedCategory = rule.designatedCategories?.includes(q.category);
+    if ((rule.merchantOnly || designatedCategory) && !merchantHit) {
+      if (context && (rule.designated || designatedCategory) && rule.rate > (context.hint?.rate || 0)) {
+        context.hint = rule;
+      }
+      return false;
+    }
+    if (rule.requireKeywords && !hits(kw, rule.requireKeywords, true)) {
+      if (merchantHit && rule.restrictionNote) context?.notes.add(rule.restrictionNote);
+      return false;
+    }
+    if (rule.channelAlternatives && !rule.channelAlternatives.some(part => matchesAlternative(part, q, kw, channel))) return false;
+    const onlineFallback = channel === 'online' && rule.onlineRate != null;
+    if ((rule.channels && !rule.channels.includes(channel) && !onlineFallback) ||
+        (rule.excludeChannels && (channel === 'conflict' || rule.excludeChannels.includes(channel)))) {
+      if (!channel) context?.notes.add('請選擇實體門市或網路購物，未確認的交易型態優惠未計入');
+      return false;
+    }
     return true;
   }
 
@@ -317,7 +371,8 @@
     for (const rule of (card && card.rules) || []) {
       const cp = couponAt(rule.coupon, refDate);
       if (!cp || !(cp.boost > 0 || cp.fixedReward > 0)) continue;
-      if (couponApplicable(rule, q) && ruleMatches(rule, q)) continue;
+      // 同一張券可跨方案成立，不能因其中一個指定方案未命中而重複列出。
+      if (couponApplicable(rule, q) && card.rules.some(r => r.coupon === rule.coupon && ruleMatches(r, q))) continue;
       if ((cp.validFrom && refDate < cp.validFrom) || (cp.validUntil && refDate > cp.validUntil)) continue;
       const key = (cp.name || '') + '|' + (cp.fixedReward != null ? 'fixed' + cp.fixedReward : cp.boost);
       if (seen.has(key)) continue;
@@ -410,15 +465,22 @@
     };
   }
 
-  // 海外交易手續費率（%）：國外消費預設 1.5%，可由 rule.fxFee / card.fxFee 覆寫，
-  // fxFeeWaived 旗標或 conditions 寫明免手續費時為 0；國內消費一律 0。
-  const FX_WAIVED_RE = /免.*(國外交易服務費|海外交易手續費|手續費)/;
-  function fxFeeRateOf(card, rule, q) {
-    if (!q.country || q.country === 'TW') return 0;
-    const waiverValid = !rule.fxFeeWaivedUntil || q.date <= rule.fxFeeWaivedUntil;
-    if (card.fxFeeWaived || (waiverValid && (rule.fxFeeWaived || FX_WAIVED_RE.test(String(rule.conditions || ''))))) return 0;
-    const rate = rule.fxFee != null ? rule.fxFee : (card.fxFee != null ? card.fxFee : 1.5);
-    return Number(rate) || 0;
+  // 舊資料只接受獨立而明確的免收敘述。「免登錄，未扣除手續費」仍要計費。
+  const FX_WAIVED_RE = /^免(?:收)?(?:\d+(?:\.\d+)?%)?(?:國外交易服務費|海外交易手續費|國外交易手續費)[。！]?$/;
+  function waivedAt(source, date) {
+    return (!source.fxFeeWaivedFrom || source.fxFeeWaivedFrom <= date) &&
+      (!source.fxFeeWaivedUntil || source.fxFeeWaivedUntil >= date) &&
+      (source.fxFeeWaived === true || (source.fxFeeWaived == null &&
+        FX_WAIVED_RE.test(String(source.conditions || '').replace(/\s/g, ''))));
+  }
+
+  function feeFor(card, rule, q) {
+    const overseas = q.country && q.country !== 'TW';
+    const rate = rule.fxFee ?? card.fxFee;
+    const waived = !overseas || waivedAt(rule, q.date) || waivedAt(card, q.date);
+    const fxFeeEstimated = !waived && !(Number.isFinite(rate) && rate >= 0);
+    const fxFeeRate = waived ? 0 : fxFeeEstimated ? 1.5 : rate;
+    return { fxFeeRate, fxFeeEstimated, fxFee: Math.round((q.amount || 0) * fxFeeRate / 100) };
   }
 
   // 全額排除：card.zeroReward = {payments:[...], merchants:[...](選填), note, validFrom/validUntil(選填)}
@@ -451,7 +513,8 @@
   // 只保留基本規則（或分段規則的基本部分）估算並標示待確認，不得沿用舊加碼趴數排名。
   function isBaseRule(rule) {
     const cats = (rule && rule.categories) || [];
-    return cats.includes('*') && !rule.merchantOnly &&
+    const localOrGeneral = !rule.countries || rule.countries.some(c => c === '*' || c === 'TW');
+    return localOrGeneral && cats.includes('*') && !rule.merchantOnly && !rule.channels &&
       !(rule.merchants && rule.merchants.length) &&
       !(rule.payments && rule.payments.length) && !rule.minAmount;
   }
@@ -460,6 +523,12 @@
   // 選項屬於整張卡，否則低於首選的方案會永遠無法確認領券。
   function resolveOffer(rule, q, context) {
     const { options, notes } = context;
+    if (q.resolvedChannel === 'online' && rule.onlineRate != null) {
+      rule = { ...rule, rate:rule.onlineRate, plan:'跨境網購', conditions:'跨境網購適用 ' + rule.onlineRate + '%' };
+    }
+    if (q.country !== 'TW' && rule.foreignConditions) {
+      rule = { ...rule, conditions:[rule.conditions, rule.foreignConditions].filter(Boolean).join('；') };
+    }
     function choice(kind) {
       const option = claimChoice(rule, q, kind);
       options.set(option.key, option);
@@ -528,7 +597,11 @@
     const refDate = /^\d{4}-\d{2}-\d{2}$/.test(q?.date || '') ? q.date : todayISO();
     const query = { ...q, date: refDate, claimCardId: card.id };
     if (!query.currency && query.country === 'TW') query.currency = 'TWD';
-    const context = { options: new Map(), notes: new Set(), postingUntil: null };
+    query.resolvedChannel = channelOf(query);
+    query.merchantKey = norm(query.keyword).replace(/王品瘋pay/g, '');
+    const context = { options: new Map(), notes: new Set(), postingUntil: null, hint: null };
+    if (query.resolvedChannel === 'conflict')
+      context.notes.add('交易型態與店名或類別不一致，請核對門市或網路消費。相關優惠未計入');
     const offerInfo = () => ({ claimOptions: [...context.options.values()], pendingNotes: [...context.notes],
       postingUntil: context.postingUntil });
     // 基本回饋本身亦限期（card.baseValidUntil，須有條款證據）：到期且未確認續辦時
@@ -541,7 +614,19 @@
         ? '權益已到期（' + card.baseValidUntil + '），' + refDate.slice(0, 4) + '新權益待確認，未計入預估'
         : '權益已到期（' + card.benefitExpiry + '），新權益待確認，加碼未計入預估';
     const verifiedAt = card.verifiedAt || (data && (data.verifiedAt || data.lastUpdated)) || null;
-    const matches = (card.rules || []).filter((r) => ruleMatches(r, query));
+    const matches = [];
+    for (const source of card.rules || []) {
+      // 只有明列未搭配指定付款時仍可得到的費率，才產生基本方案。
+      const rule = source.paymentFallbackRate != null && !paymentMatches(source, query.payment)
+        ? { ...source, plan:'國外基本回饋', rate:source.paymentFallbackRate, payments:null,
+            prerequisite:null, conditions:'付款方式不符加碼條件，僅計入國外基本回饋 ' + source.paymentFallbackRate + '%' }
+        : source;
+      if (ruleMatches(rule, query, false, expired ? null : context)) matches.push(rule);
+    }
+    const noRewardFees = () => {
+      const fee = feeFor(card, {}, query);
+      return { ...fee, netReward: fee.fxFee ? -fee.fxFee : 0 };
+    };
     // 特定回饋計畫排除時，仍先保留其他可獨立成立的活動。
     const zeroNote = zeroRewardOf(card, query) ||
       (!matches.length && zeroRewardOf({ zeroReward: card.excludedFallback }, query));
@@ -561,7 +646,7 @@
         reward: 0, rawReward: 0, capped: false, expiry: card.benefitExpiry,
         expired, expiredNote, baseExpired,
         difficulty: '無腦刷', difficultyLevel: 0, verifiedAt,
-        fxFee: 0, fxFeeRate: 0, netReward: 0, payment: query.payment || '',
+        ...noRewardFees(), payment: query.payment || '',
         zeroReward: true, zeroRewardNote: zeroNote, bestEligible: false, ...offerInfo(),
         prerequisite: null, prerequisiteState: null, conditionalEstimate: false
       };
@@ -572,7 +657,7 @@
         context.notes.add(r.plan + '已到期，續辦待確認，未計入');
       }
     }
-    if (!matches.length && !context.notes.size) {
+    if (!matches.length && !context.notes.size && (!query.country || query.country === 'TW')) {
       if (!expired || !(card.rules || []).some(r => r.validUntil < refDate && ruleMatches(r, query, true))) return null;
     }
     // 查詢日期晚於 benefitExpiry 且新權益未確認續辦：已到期加碼移出預估與排名。
@@ -600,7 +685,7 @@
       }
     }
     if (!candidates.length) {
-      const reason = expiredNote || '本次無已確認可計入的回饋';
+      const reason = expiredNote || [...context.notes][0] || '本次無已確認可計入的回饋';
       return {
         card, rule: { plan: '權益待確認', rate: 0, cap: null, conditions: reason },
         rate: 0, baseRate: 0,
@@ -618,7 +703,7 @@
         reward: 0, rawReward: 0, capped: false, expiry: card.benefitExpiry,
         expired, expiredNote, baseExpired, bestEligible: false, ...offerInfo(), difficulty: '無腦刷', difficultyLevel: 0, verifiedAt,
         prerequisite: null, prerequisiteState: null, conditionalEstimate: false,
-        fxFee: 0, fxFeeRate: 0, netReward: 0, payment: query.payment || ''
+        ...noRewardFees(), payment: query.payment || ''
       };
     }
     let best = null;
@@ -630,8 +715,7 @@
       const cpPotential = cpState === 'active' || cpState === 'conditional';
       const up = rule.conditionalUpside || null;
       const upCounted = upsideCounted(rule, query);
-      const fxFeeRate = fxFeeRateOf(card, rule, query);
-      const fxFee = Math.round((query.amount || 0) * fxFeeRate / 100);
+      const fee = feeFor(card, rule, query);
       // 資格前提（綁定/自扣/等級）：資格未知時金額照列參與排名，但標示條件估算，
       // failText 須顯示在金額旁並寫入適用條件，不得只藏在卡片備註（如 foodpanda 基本1%
       // 亦須綁定有效 pandapay 才能入帳至錢包）。日後使用者填資格時以 prerequisite.id/state 判定。
@@ -671,7 +755,7 @@
         prerequisite: prereq,
         prerequisiteState: prereq ? (prereq.state || 'unknown') : null,
         conditionalEstimate: !!prereq,
-        bestEligible: !!current && !prereq && est.reward > fxFee,
+        bestEligible: !!current && !prereq && !fee.fxFeeEstimated && est.reward > fee.fxFee,
         fixedReward: rule.fixedReward ?? null,
         noteText: cpState === 'inactive' ? stripCouponText(card.note) : (card.note || ''),
         otherOffers: otherOffersOf(card, query),
@@ -679,13 +763,18 @@
         capped: est.capped, expiry: rule.validUntil || card.benefitExpiry,
         expired: !current, expiredNote: current ? null : expiredNote, baseExpired: !current && baseExpired,
         difficulty: diff.label, difficultyLevel: diff.level, verifiedAt,
-        fxFee, fxFeeRate, netReward: est.reward - fxFee, payment: query.payment || ''
+        ...fee, netReward: est.reward - fee.fxFee, payment: query.payment || ''
       };
       if (!best || cand.netReward > best.netReward ||
           (cand.netReward === best.netReward && cand.reward > best.reward) ||
           (cand.netReward === best.netReward && cand.reward === best.reward && cand.rate > best.rate)) best = cand;
     }
-    return { ...best, ...offerInfo() };
+    const hint = context.hint;
+    const designatedHint = hint && hint.rate > best.rate && best.conditionalUpside?.kind !== 'designated'
+      ? (hint.plan.includes('指定') ? hint.plan + '，最高 ' : hint.plan + '指定通路最高 ') + hint.rate + '%，' +
+        (hint.merchants?.length ? '未命中指定商家' : '指定名單待確認') + '，未計入預估'
+      : '';
+    return { ...best, ...offerInfo(), designatedHint };
   }
 
   // 排序：已過期（expired）一律排在未過期之後，不受 sortKey / dir 影響。

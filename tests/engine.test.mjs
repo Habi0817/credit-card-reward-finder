@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
+import { designatedSample } from './designated-sample.mjs';
 const require = createRequire(import.meta.url);
 const DATA = require('../js/data.js');
 const E = require('../js/engine.js');
@@ -77,10 +78,11 @@ test('日本情境與 PayPay 付款方式', () => {
 });
 
 test('偶數日規則只在偶數日適用', () => {
+  const sample = designatedSample('ubot-laidian', '偶數日指定通路', '樣本餐館');
   const q = withClaim('ubot-laidian', 'activity',
-    { keyword: '', category: '餐飲', amount: 1000, payment: 'LINE Pay', country: 'TW', date: '2026-12-14' });
-  const odd = E.rankCards(DATA, ['ubot-laidian'], { ...q, date: '2026-12-13' });
-  const even = E.rankCards(DATA, ['ubot-laidian'], q);
+    { keyword: '樣本餐館', category: '餐飲', amount: 1000, payment: 'LINE Pay', country: 'TW', date: '2026-12-14' }, sample);
+  const odd = E.rankCards(sample, ['ubot-laidian'], { ...q, date: '2026-12-13' });
+  const even = E.rankCards(sample, ['ubot-laidian'], q);
   assert.ok(even.owned[0].rate > odd.owned[0].rate);
 });
 
@@ -307,7 +309,9 @@ test('encodeOwned / decodeOwned：往返、無效 id 與格式錯誤', () => {
 test('merchantOnly：商家限定規則僅類別相同不適用，命中關鍵字才適用', () => {
   const dining = E.rankCards(DATA, [], { keyword: '', category: '餐飲', amount: 1000, country: 'TW', date: '2026-12-14' });
   assert.ok(!dining.recommended.some((x) => x.card.id === 'dbs-funlife' && x.rate === 40));
-  const cinema = E.rankCards(DATA, [], { keyword: '威秀', category: '餐飲', amount: 1000, country: 'TW', date: '2026-12-14' });
+  const cinema = E.rankCards(DATA, [], withClaim('dbs-funlife', 'activity', {
+    keyword: '威秀 一般廳', category: '餐飲', amount: 1000, country: 'TW', date: '2026-12-14', channel: 'store'
+  }));
   assert.equal(cinema.recommended[0].card.id, 'dbs-funlife');
   assert.equal(cinema.recommended[0].rate, 40);
   const overseas = E.rankCards(DATA, [], { keyword: '', category: '海外消費', amount: 1000, country: 'OTHER', date: '2026-12-14' });
@@ -536,19 +540,20 @@ test('資格判定：蝦皮卡排除 LINE Pay/街口、未達標不以最高趴�
 });
 
 test('資格判定：UniCard 餐飲券付款認列與累積門檻條件式顯示', () => {
+  const sample = designatedSample('esun-unicard', 'UP選', '享鴨');
   const base = withClaim('esun-unicard', 'coupon', {
     keyword: '享鴨', category: '餐飲', country: 'TW', currency: 'TWD', date: '2026-12-14',
     payment: '實體刷卡', amount: 5000
-  });
+  }, sample);
   // LINE Pay 不認列：5,000 不得加券150點，券移其他優惠
-  const line = E.rankCards(DATA, ['esun-unicard'], { ...base, payment: 'LINE Pay', amount: 5000 });
+  const line = E.rankCards(sample, ['esun-unicard'], { ...base, payment: 'LINE Pay', amount: 5000 });
   assert.equal(line.owned[0].coupon, null);
   assert.equal(line.owned[0].conditionalCoupon, null);
   assert.equal(line.owned[0].couponReward, 0);
   assert.equal(line.owned[0].reward, 225); // UP選4.5%基本回饋，不含券150
   assert.ok(line.owned[0].otherOffers.some((o) => o.name === '國內餐飲領券加碼'));
   // 直接刷1,000未達累積門檻：券30點不計入，只顯示達標後加30
-  const small = E.rankCards(DATA, ['esun-unicard'], { ...base, payment: '實體刷卡', amount: 1000 });
+  const small = E.rankCards(sample, ['esun-unicard'], { ...base, payment: '實體刷卡', amount: 1000 });
   assert.equal(small.owned[0].coupon, null);
   assert.ok(small.owned[0].conditionalCoupon);
   assert.equal(small.owned[0].conditionalCouponReward, 30);
@@ -558,7 +563,7 @@ test('資格判定：UniCard 餐飲券付款認列與累積門檻條件式顯示
   assert.equal(small.owned[0].difficulty, '需達標');
   assert.ok(!small.owned[0].otherOffers.some((o) => o.name === '國內餐飲領券加碼'));
   // 單筆5,000直接刷含本筆達標：計入券150點
-  const big = E.rankCards(DATA, ['esun-unicard'], { ...base, payment: '實體刷卡', amount: 5000 });
+  const big = E.rankCards(sample, ['esun-unicard'], { ...base, payment: '實體刷卡', amount: 5000 });
   assert.ok(big.owned[0].coupon);
   assert.equal(big.owned[0].couponReward, 150);
   assert.equal(big.owned[0].reward, 225 + 150);

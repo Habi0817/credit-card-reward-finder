@@ -246,6 +246,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--brand);outline:none;b
 .field input{padding-left:46px}
 .grid{display:grid;gap:4px 16px;min-width:0}
 .grid>*,.quick-row>*{min-width:0}
+.channel-help{align-self:end;margin:5px 0;line-height:1.5}
 
 /* ---------- 按鈕 ---------- */
 .btn{
@@ -399,6 +400,10 @@ input:focus,select:focus,textarea:focus{border-color:var(--brand);outline:none;b
 .bank-line{color:var(--muted);font-weight:700;font-size:.93rem;margin-top:2px;min-width:0;overflow-wrap:anywhere}
 .reward-box{text-align:right;flex:none;min-width:0;max-width:100%}
 .reward-label{font-size:.78rem;font-weight:800;letter-spacing:.1em;color:var(--muted)}
+.fx-estimate{
+  display:block;flex-basis:100%;margin-top:4px;max-width:100%;overflow-wrap:anywhere;
+  font-size:.9rem;font-weight:800;color:var(--ink-2);font-variant-numeric:tabular-nums;
+}
 .reward-big{
   font-weight:900;line-height:1.15;letter-spacing:-.01em;white-space:nowrap;
   font-size:clamp(1.35rem,7vw,1.72rem);font-variant-numeric:tabular-nums;
@@ -449,6 +454,9 @@ input:focus,select:focus,textarea:focus{border-color:var(--brand);outline:none;b
 }
 .switch-note .ic{color:var(--warn);margin-top:2px}
 .switch-note span{min-width:0;overflow-wrap:anywhere}
+.plan-name{display:flex;gap:8px;align-items:flex-start;margin-top:12px;font-weight:800;color:var(--ink-2)}
+.plan-name .ic{margin-top:2px;color:var(--brand)}
+.plan-name span{min-width:0;overflow-wrap:anywhere}
 .coupon-note{
   display:flex;gap:10px;align-items:flex-start;margin-top:10px;
   background:rgba(124,58,237,.09);border:1px dashed rgba(124,58,237,.45);

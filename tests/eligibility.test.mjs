@@ -161,7 +161,7 @@ test('不適用餐飲券時不可殘留括號內的半句', () => {
 
 test('吉鶴日幣實體行動支付未確認登錄，只拿有依據的日幣基本回饋', () => {
   const c = DATA.cards.find(c => c.id === 'ubot-jiho');
-  const q = { ...query, keyword:'日本餐廳', country:'JP', currency:'JPY', category:'餐飲', payment:'Apple Pay' };
+  const q = { ...query, keyword:'日本餐廳', country:'JP', currency:'JPY', category:'餐飲', payment:'Apple Pay', channel:'store' };
   const r = E.bestForCard(c, q);
   assert.equal(r.reward, 25);
   assert.equal(r.netReward, 10);
@@ -172,7 +172,7 @@ test('吉鶴日幣實體行動支付未確認登錄，只拿有依據的日幣�
 
 test('富邦 J 日韓泰單筆門檻只擋加碼，不刪基本 3%', () => {
   const c = DATA.cards.find(c => c.id === 'fubon-j');
-  const q = { ...query, country:'JP', currency:'JPY', category:'餐飲', payment:'實體刷卡' };
+  const q = { ...query, country:'JP', currency:'JPY', category:'餐飲', payment:'實體刷卡', channel:'store' };
   const key = E.bestForCard(c, q).claimOptions[0].key;
   for (const amount of [999, 1000, 1001]) {
     const unknown = E.bestForCard(c, { ...q, amount });
@@ -211,7 +211,7 @@ test('OK Mart 全名排除不誤判 Booking，網購類別不能覆蓋', () => {
 
 test('吉鶴 99／100／101 元活動前後都保留日幣基本費率，非日幣不套用', () => {
   const c = DATA.cards.find(c => c.id === 'ubot-jiho');
-  const q = { ...query, country:'JP', currency:'JPY', category:'餐飲', payment:'Apple Pay' };
+  const q = { ...query, country:'JP', currency:'JPY', category:'餐飲', payment:'Apple Pay', channel:'store' };
   const key = E.bestForCard(c, q).claimOptions[0].key;
   for (const amount of [99,100,101]) {
     const r = E.bestForCard(c, { ...q, amount, activityClaims:{ [key]:true } });

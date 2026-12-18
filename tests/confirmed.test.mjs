@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import DATA from '../js/data.js';
 import E from '../js/engine.js';
+import { designatedSample } from './designated-sample.mjs';
 
 const local = { country: 'TW', keyword: '', category: '一般消費', date: '2026-12-14', payment: '實體刷卡' };
 const line = { ...local, payment: 'LINE Pay' };
@@ -27,8 +28,10 @@ function confirmed(card, query, kind = 'coupon') {
 
 test('L59–64 賴點偶數日活動確認後才高於奇數日', () => {
   const id = 'ubot-laidian';
-  const q = { ...line, category: '餐飲', amount: 1000 };
-  const even = confirm(id, q, 'activity');
+  const sample = designatedSample(id, '偶數日指定通路', '樣本餐館');
+  const lookup = (card, query) => E.rankCards(sample, [card], query).owned[0];
+  const q = { ...line, keyword: '樣本餐館', category: '餐飲', amount: 1000 };
+  const even = confirm(id, q, 'activity', sample);
   const odd = { ...even, date: '2026-12-13' };
   assert.ok(lookup(id, even).rate > lookup(id, odd).rate);
 });
@@ -98,14 +101,15 @@ test('L439–450 UniCard 與 Richart 已領券後仍顯示適用條件', () => {
   assert.equal(r.difficulty, '需領券');
 });
 test('L505–528 UniCard 餐飲已領券，5,000 達標才加 150，排除 LINE Pay', () => {
-  const q = confirm(uni, { ...local, keyword: '享鴨', category: '餐飲', amount: 5000, currency: 'TWD' }, 'coupon');
-  const big = lookup(uni, q);
+  const sample = designatedSample(uni, 'UP選', '享鴨');
+  const q = confirm(uni, { ...local, keyword: '享鴨', category: '餐飲', amount: 5000, currency: 'TWD' }, 'coupon', sample);
+  const big = lookup(uni, q, sample);
   assert.ok(big.coupon);
   assert.deepEqual([big.couponReward, big.reward], [150, 375]);
-  const small = lookup(uni, { ...q, amount: 1000 });
+  const small = lookup(uni, { ...q, amount: 1000 }, sample);
   assert.deepEqual([small.couponReward, small.conditionalCouponReward, small.reward, small.rate, small.potentialRate],
     [0, 30, 45, 4.5, 7.5]);
-  const excluded = lookup(uni, { ...q, payment: 'LINE Pay' });
+  const excluded = lookup(uni, { ...q, payment: 'LINE Pay' }, sample);
   assert.deepEqual([excluded.couponReward, excluded.reward], [0, 225]);
 });
 test('L531–556 Richart 已領券仍逐筆捨去、限台幣，Chill 刷支付排除不變', () => {

@@ -88,12 +88,18 @@
       return false;
     }
   }
-  /* ---------- 分享連結 ---------- */
+  /* ---------- 查詢條件與分享連結 ---------- */
+  const CHANNELS = [
+    { code: '', name: '未指定' }, { code: 'store', name: '實體門市' }, { code: 'online', name: '網路購物' }
+  ];
+  const channelOf = code => CHANNELS.find(x => x.code === code) || CHANNELS[0];
+  const currencies = [...new Set(DATA.countries.map(c => c.currency).filter(Boolean))];
   function shareUrlFor(q) {
     const params = new URLSearchParams({
       k: q.keyword || '', c: q.category || '', p: q.payment || '',
       a: String(q.amount || 1000), country: q.country || 'TW', d: q.date || today(), cur: q.currency || 'TWD'
     });
+    if (channelOf(q.channel).code) params.set('channel', q.channel);
     return location.origin + location.pathname + '#/results?' + params.toString();
   }
   function queryFromParams(params) {
@@ -104,7 +110,9 @@
     if (params.has('a')) q.amount = Math.max(1, Number(params.get('a')) || 1000);
     if (params.has('country') && DATA.countries.some((x) => x.code === params.get('country'))) q.country = params.get('country');
     if (params.has('d') && /^\d{4}-\d{2}-\d{2}$/.test(params.get('d'))) q.date = params.get('d');
-    if (params.has('cur')) q.currency = params.get('cur') || q.currency;
+    if (currencies.includes(params.get('cur'))) q.currency = params.get('cur');
+    // 舊分享連結沒有交易型態，不能靠付款工具把它補成實體門市。
+    q.channel = channelOf(params.get('channel')).code;
     return q;
   }
 
@@ -149,12 +157,13 @@
     try {
       const saved = JSON.parse(localStorage.getItem(LS_QUERY) || '{}');
       const q = Object.assign(defaultQuery(), saved);
+      q.channel = channelOf(q.channel).code;
       if (saved._savedOn !== today()) q.date = today();
       delete q._savedOn;
       return q;
     } catch { return defaultQuery(); }
   }
-  function defaultQuery() { return { keyword:'', category:'一般消費', payment:'實體刷卡', amount:1000, country:'TW', currency:'TWD', date:today() }; }
+  function defaultQuery() { return { keyword:'', category:'一般消費', payment:'實體刷卡', channel:'', amount:1000, country:'TW', currency:'TWD', date:today() }; }
   function saveQuery(q) { localStorage.setItem(LS_QUERY, JSON.stringify(Object.assign({}, q, { _savedOn: today() }))); }
 
   /* Toast 小提示 */
@@ -234,8 +243,11 @@
           <input id="${idPrefix}Date" name="date" type="date" value="${esc(q.date || today())}"></div>
         <div><label for="${idPrefix}Country">消費地點</label>
           <select id="${idPrefix}Country" name="country">${options(DATA.countries, q.country)}</select></div>
-        <div><label for="${idPrefix}Currency">幣別</label>
-          <select id="${idPrefix}Currency" name="currency">${options(['TWD','JPY','KRW','THB','SGD','MYR','VND','HKD','USD','EUR','GBP','AUD'], q.currency || 'TWD')}</select></div>
+        <div><label for="${idPrefix}Currency">請款幣別</label>
+          <select id="${idPrefix}Currency" name="currency">${options(currencies, q.currency || 'TWD')}</select></div>
+        <div><label for="${idPrefix}Channel">在哪裡消費？（選填）</label>
+          <select id="${idPrefix}Channel" name="channel" aria-describedby="${idPrefix}ChannelHelp">${options(CHANNELS, q.channel)}</select></div>
+        <p class="meta channel-help" id="${idPrefix}ChannelHelp">有些優惠限門市或網路。無法判斷時，這類優惠不計入預估。</p>
       </div>
       ${opts.note ? `<p class="meta" style="margin-top:14px">${esc(opts.note)}</p>` : ''}
       <button class="btn wide" type="submit">${ic('spark')}幫我選最划算的卡</button>
@@ -244,26 +256,42 @@
   function readForm(form) {
     const fd = new FormData(form);
     return { keyword: String(fd.get('keyword') || '').trim(), category: String(fd.get('category') || '一般消費'),
-      payment: String(fd.get('payment') || '實體刷卡'), amount: Math.max(1, Number(fd.get('amount') || 1000)),
+      payment: String(fd.get('payment') || '實體刷卡'), channel: channelOf(fd.get('channel')).code,
+      amount: Math.max(1, Number(fd.get('amount') || 1000)),
       date: String(fd.get('date') || today()), country: String(fd.get('country') || 'TW'), currency: String(fd.get('currency') || 'TWD') };
   }
-  function bindQueryForm(idPrefix, after) {
+  function bindQueryForm(idPrefix, resultsId, rememberInitial = false) {
     const form = document.getElementById(idPrefix + 'Form');
     if (!form) return;
+    function runQuery(save) {
+      const q = readForm(form);
+      form.elements.date.value = q.date;
+      if (resultsId) {
+        // 引擎可由關鍵字補上消費類別。只回填交易條件，不保存這次的領券、登錄或入帳日。
+        q.category = renderResultsInto(resultsId, q).category;
+        form.elements.category.value = q.category;
+      }
+      if (save) saveQuery(q);
+    }
     form.addEventListener('submit', (e) => {
       e.preventDefault();
-      const q = readForm(form); saveQuery(q);
-      if (after) after(q); else location.hash = '#results';
+      runQuery(true);
+      if (!resultsId) location.hash = '#results';
     });
     const countrySel = form.querySelector('[name=country]'), curSel = form.querySelector('[name=currency]');
     countrySel.addEventListener('change', () => {
       const c = DATA.countries.find((x) => x.code === countrySel.value);
       if (c) curSel.value = c.currency;
+      const category = form.elements.category;
+      if (category.value === '日本消費' && countrySel.value !== 'JP') category.value = '海外消費';
+      if (category.value === '海外消費' && countrySel.value === 'TW') category.value = '一般消費';
     });
+    if (resultsId) runQuery(rememberInitial);
   }
 
-  let sortState = { key: 'reward', dir: 'desc' };
-  function sortBar(id) {
+  // 日本與其他國家的結果同時存在。各自保留排序，重算資格時也只更新本區。
+  const sortStates = new Map();
+  function sortBar(id, sortState) {
     return `<div class="sortbar" role="group" aria-label="排序方式">
       <span class="sort-label">${ic('sort')}排序</span>
       <label class="sr-only" for="${id}Sort">排序方式</label>
@@ -277,7 +305,7 @@
       <button type="button" class="dir-btn" id="${id}Dir" aria-label="切換排序方向">${sortState.dir === 'desc' ? '由高到低' : '由低到高'}${ic('sort')}</button>
     </div>`;
   }
-  function bindSort(id, rerender) {
+  function bindSort(id, sortState, rerender) {
     const sel = document.getElementById(id + 'Sort'), btn = document.getElementById(id + 'Dir');
     if (sel) sel.addEventListener('change', () => { sortState.key = sel.value; rerender(); });
     if (btn) btn.addEventListener('click', () => { sortState.dir = sortState.dir === 'desc' ? 'asc' : 'desc'; rerender(); });
@@ -377,21 +405,21 @@
     const ranked = canRank(r);
     const showPlan = ranked && !isExpired(r, q) && rule.plan && !['一般消費'].includes(rule.plan) &&
       !(r.conditionalUpside && r.conditionalUpside.kind === 'designated');
-    const activityPlan = rule.activity || rule.postingUntil || rule.claimRequired || rule.coupon?.fixedReward != null ||
-      r.prerequisite?.id === 'pandapay-binding';
+    // 商品、通路及幣別名稱也會出現在 plan，只有明示需切換的權益才提示操作。
+    const switchable = rule.difficulty === '需切換' || /(?:^|[，；、])(?:需|須)?切換/.test(rule.conditions || '');
     const expired = isExpired(r, q);
     const diff = difficultyOf(r);
     const overseas = !!(q && q.country && q.country !== 'TW');
-    const fxFee = (typeof r.fxFee === 'number') ? r.fxFee
-      : (overseas ? Math.round((q.amount || 0) * 0.015) : 0);
-    const fxFeeRate = (typeof r.fxFeeRate === 'number') ? r.fxFeeRate : (overseas ? 1.5 : 0);
-    const netReward = (typeof r.netReward === 'number') ? r.netReward : (r.reward - fxFee);
+    const { fxFee, fxFeeRate, fxFeeEstimated, netReward } = r;
     const showFx = overseas || fxFee > 0;
     const headline = overseas ? netReward : r.reward;
+    const feeDetail = fxFeeRate === 0 ? '免手續費（0%）'
+      : `${fxFee > 0 ? '−' : ''}${money(fxFee)}（${fxFeeEstimated ? '暫估 ' : ''}${fxFeeRate}%）${fxFeeEstimated ? '，實際依銀行收取' : ''}`;
     const feeText = opts.recommended ? annualFeeText(c) : '';
     const verified = cardVerifiedAt(c, r);
     // 固定贈點與現折不換算為百分比。未確認的券不加到本筆回饋率。
     const ratePill = r.zeroReward ? '回饋率 0%（無回饋）'
+      : rule.discountEquivalent ? `折扣等值最高 ${r.rate}%`
       : r.fixedReward > 0 ? `固定贈 ${r.fixedReward} 點`
       : r.coupon?.fixedReward != null ? `點數回饋 ${r.baseRate}%＋領券現折 ${money(r.couponReward)}`
       : r.coupon ? `領券後 ${r.rate}%（原 ${r.baseRate}%＋${r.coupon.boost}%）`
@@ -407,9 +435,10 @@
       ? `<div class="coupon-note exhausted-note">${ic('clock')}<span><strong>${esc(r.expiredNote || '權益已到期，新權益待確認，加碼未計入預估')}</strong>；${r.baseExpired ? '基本回饋亦已到期，預估與排名均未計入' : '預估僅計存續基本回饋，排名亦同'}，請查銀行新權益公告。</span></div>`
       : '';
     const prereq = r.prerequisite || (!expired && !r.zeroReward && (rule.prerequisite || c.prerequisite));
-    const rewardLabel = r.conditionalEstimate || prereq
+    const rewardLabel = rule.discountEquivalent && ranked ? '預估折扣等值'
+      : r.conditionalEstimate || prereq
       ? (overseas ? '條件估算淨回饋（扣手續費）' : '條件估算回饋')
-      : (overseas ? '淨回饋（扣手續費）' : '預估回饋');
+      : (overseas ? '預估淨回饋（扣手續費）' : '預估回饋');
     return `<article data-card-id="${esc(c.id)}" class="card-item ${isBest ? 'best' : ''} ${expired ? 'expired' : ''}" style="animation-delay:${Math.min(idx * 60, 360)}ms">
       ${isBest ? `<span class="best-ribbon">${ic('trophy')}最推薦</span>` : ''}
       <div class="result-head">
@@ -428,22 +457,24 @@
         <div class="reward-box">
           <div class="reward-label">${rewardLabel}</div>
           <div class="reward-big">${money(headline)}</div>
+          ${fxFeeEstimated ? `<span class="fx-estimate">手續費暫估 ${fxFeeRate}%</span>` : ''}
           <span class="rate-pill${ranked ? '' : ' inactive'}">${esc(ratePill)}</span>
           ${prerequisiteChip(prereq)}
         </div>
       </div>
       ${claimChoices(r)}
       ${postingField(r, q)}
+      ${r.designatedHint ? `<div class="coupon-note conditional-note designated-note">${ic('alert')}<span>${esc(r.designatedHint)}</span></div>` : ''}
       ${(r.pendingNotes || []).map(text => `<div class="coupon-note conditional-note claim-pending">${ic('alert')}<span>${esc(text)}</span></div>`).join('')}
-      ${showPlan ? (activityPlan
-        ? `<div class="switch-note">${ic('card')}<span>適用方案：${esc(rule.plan)}</span></div>`
-        : `<div class="switch-note">${ic('swap')}<span>刷之前要先切換至「${esc(rule.plan)}」方案（或符合該方案條件）</span></div>`) : ''}
+      ${showPlan ? (switchable
+        ? `<div class="switch-note">${ic('swap')}<span>刷卡前請確認已切換至「${esc(rule.plan)}」方案</span></div>`
+        : `<div class="plan-name">${ic('card')}<span>適用方案：${esc(rule.plan)}</span></div>`) : ''}
       ${expiredNoteHtml}
       ${couponDetails(r)}
       ${r.conditionalUpside ? `<div class="coupon-note conditional-note">${ic('ticket')}<span><strong>${r.conditionalUpside.kind === 'designated' ? '指定通路加碼' : '達標後加碼'} +${r.conditionalUpside.boost}%</strong>（${esc(r.conditionalUpside.label || '達標後')}加 ${money(r.conditionalUpsideReward)}，未計入預估）${r.conditionalUpside.note ? `<br>${esc(r.conditionalUpside.note)}` : ''}</span></div>` : ''}
       <dl class="cond">
         ${showFx ? `<div class="cond-row"><dt>回饋</dt><dd>${money(r.reward)}</dd></div>
-        <div class="cond-row"><dt>國外手續費</dt><dd>${fxFee > 0 ? `−${money(fxFee)}（${fxFeeRate}%）` : '免手續費（0%）'}</dd></div>
+        <div class="cond-row"><dt>國外手續費</dt><dd>${feeDetail}</dd></div>
         <div class="cond-row net-row"><dt>淨回饋</dt><dd>${money(netReward)}</dd></div>` : ''}
         <div class="cond-row"><dt>適用條件</dt><dd>${esc(r.conditionsText != null ? r.conditionsText : (rule.conditions || '依銀行公告'))}</dd></div>
         ${capRowsHtml(r)}
@@ -461,6 +492,8 @@
 
   function renderResultsInto(containerId, q, claims = { couponClaims: {}, activityClaims: {}, postingDate: '' }) {
     const owned = getOwned();
+    if (!sortStates.has(containerId)) sortStates.set(containerId, { key: 'reward', dir: 'desc' });
+    const sortState = sortStates.get(containerId);
     // 選填狀態只跟隨本次結果與排序，不從儲存空間還原，也不寫入分享連結。
     const res = E.rankCards(DATA, owned, { ...q, ...claims }, sortState.key, sortState.dir);
     // 最省事優先與已到期降權：引擎已處理時此處結果一致，舊引擎時作為 fallback
@@ -480,15 +513,16 @@
     let html = `<section class="panel"><h2><span class="h-ic">${ic('trophy')}</span>查詢結果</h2>
       <span class="sr-only claim-status" role="status"></span>
       <div class="scenario-bar" aria-label="本次查詢情境">
-        <span class="s-item">${ic('search')}${esc(res.query.keyword || res.query.category)}</span>
+        ${res.query.keyword ? `<span class="s-item">${ic('search')}${esc(res.query.keyword)}</span>` : ''}
         <span class="s-item">${esc(res.query.category)}</span>
         <span class="s-item">${ic('wallet')}${esc(res.query.payment)}</span>
+        <span class="s-item">交易型態：${channelOf(res.query.channel).name}</span>
         <span class="s-item">${money(res.query.amount)}</span>
         <span class="s-item">${ic('globe')}${esc(countryName)}（${esc(res.query.currency)}）</span>
         <span class="s-item">${ic('clock')}${esc(res.query.date)}</span>
       </div>
       <div class="results-toolbar">
-        ${sortBar(containerId)}
+        ${sortBar(containerId, sortState)}
         <button type="button" class="btn secondary small share-btn" id="${containerId}Share" aria-label="分享這次查詢，複製連結">${ic('share')}分享</button>
       </div>
       <div class="section-head"><h3>${ic('card')}您已登錄的卡片</h3>
@@ -503,7 +537,7 @@
     } else {
       let rank = 0;
       html += `<div class="result-list">${res.owned.map((r, i) => {
-        const best = i === 0 && sortState.key === 'reward' && sortState.dir === 'desc' && r.bestEligible === true;
+        const best = i === 0 && sortState.key === 'reward' && sortState.dir === 'desc' && r.bestEligible === true && !r.fxFeeEstimated;
         const row = resultCard(r, rank, best, res.query, { page: location.hash });
         if (canRank(r)) rank++;
         return row;
@@ -519,7 +553,7 @@
       : `<div style="margin-top:14px">${emptyState('check', '目前沒有其他推薦卡片', '這次沒有其他可確認正回饋的申辦建議。', null, null)}</div>`;
     html += `<p class="meta" style="margin-top:18px">${esc(DATA.disclaimer)}</p></section>`;
     el.innerHTML = html;
-    bindSort(containerId, () => renderResultsInto(containerId, q, claims));
+    bindSort(containerId, sortState, () => renderResultsInto(containerId, q, claims));
     // 重排時跟著原卡片移動，鍵盤使用者可以繼續切換，不必從頁首重新尋找。
     function recalculate(control, change, findControl) {
       const cardId = control.closest('[data-card-id]').dataset.cardId;
@@ -574,6 +608,7 @@
       }
       toast(await copyText(url) ? '分享連結已複製' : '複製失敗，請複製網址列連結');
     });
+    return res.query;
   }
 
   /* ---------- 首頁 ---------- */
@@ -962,7 +997,9 @@
             ${best && c ? `
               <div class="coverage-card-name">${esc(c.bank)} ${esc(c.name)}</div>
               <div class="coverage-rate"><b>${best.rate}%</b><span>${best.conditionalEstimate ? '條件估算' : '回饋率'}${net != null ? `・約 ${money(net)}` : ''}</span></div>
+              ${best.fxFeeEstimated ? `<span class="fx-estimate">手續費暫估 ${best.fxFeeRate}%</span>` : ''}
               ${prerequisiteChip(best.prerequisite)}
+              ${best.designatedHint ? `<p class="meta">${esc(best.designatedHint)}</p>` : ''}
               <div class="coverage-bar" aria-hidden="true"><i style="width:${Math.max(4, Math.min(100, Math.round(best.rate / 6 * 100)))}%"></i></div>
               <div class="badge-row">
                 ${best.payment && best.payment !== '實體刷卡' ? `<span class="tag">需用 ${esc(best.payment)}</span>` : ''}
@@ -1032,10 +1069,8 @@
   /* ---------- 結果頁 ---------- */
   function viewResults(params) {
     const q = params && [...params.keys()].length ? queryFromParams(params) : getQuery();
-    if (params && [...params.keys()].length) saveQuery(q);
     app.innerHTML = `<div class="view">${queryForm(q, 'res', { title: '調整查詢條件', icon: 'search' })}<div id="resultsBox"></div></div>`;
-    bindQueryForm('res', (nq) => renderResultsInto('resultsBox', nq));
-    renderResultsInto('resultsBox', q);
+    bindQueryForm('res', 'resultsBox', true);
   }
 
   /* ---------- 機場頁 ---------- */
@@ -1210,8 +1245,11 @@
   /* ---------- 國外專區 ---------- */
   function viewOverseas() {
     const q = getQuery();
-    const jpQ = Object.assign({}, q, { country: 'JP', currency: 'JPY', category: q.category === '一般消費' ? '日本消費' : q.category });
-    const otherQ = Object.assign({}, q, { country: q.country === 'TW' || q.country === 'JP' ? 'KR' : q.country, category: '海外消費' });
+    // 只還原與上次查詢同區的欄位。另一區獨立預填，避免帶入錯誤的幣別或店家。
+    const jpQ = q.country === 'JP' ? q
+      : { ...defaultQuery(), country: 'JP', currency: 'JPY', category: '日本消費' };
+    const otherQ = q.country !== 'TW' && q.country !== 'JP' ? q
+      : { ...defaultQuery(), country: 'KR', currency: 'KRW', category: '海外消費' };
     app.innerHTML = `<div class="view">
       <section class="hero jp-hero">
         <span class="jp-sun" aria-hidden="true"></span>
@@ -1225,7 +1263,7 @@
       </div>
       <section class="panel">
         <h2><span class="h-ic">${ic('spark')}</span>日本熱門情境</h2>
-        <p class="section-sub">點一個情境，立刻用您的卡片排名。</p>
+        <p class="section-sub">點選後會帶入日本店家、類別及付款方式，沿用下方的金額、日期、請款幣別與交易型態。</p>
         <div class="chips">
           ${[['日本藥妝','藥妝','實體刷卡'],['唐吉訶德','藥妝','實體刷卡'],['Suica儲值','交通','Apple Pay'],['PayPay店家','日本消費','PayPay'],['日本餐廳','餐飲','實體刷卡']].map(([k,c,p]) =>
             `<button type="button" class="chip" data-jp="${esc(k)}" data-cat="${esc(c)}" data-pay="${esc(p)}">${esc(k)}</button>`).join('')}
@@ -1242,15 +1280,18 @@
       ${queryForm(otherQ, 'ov', { title: '其他國家消費查詢', icon: 'globe' })}
       <div id="ovResults"></div>
     </div>`;
-    bindQueryForm('jp', (nq) => { nq.country = 'JP'; nq.currency = 'JPY'; renderResultsInto('jpResults', nq); });
-    bindQueryForm('ov', (nq) => renderResultsInto('ovResults', nq));
+    bindQueryForm('jp', 'jpResults');
+    bindQueryForm('ov', 'ovResults');
+    const jpForm = document.getElementById('jpForm');
     app.querySelectorAll('[data-jp]').forEach((b) => b.addEventListener('click', () => {
-      const nq = Object.assign(getQuery(), { keyword: b.dataset.jp, category: b.dataset.cat, payment: b.dataset.pay, country: 'JP', currency: 'JPY', date: today() });
-      saveQuery(nq); renderResultsInto('jpResults', nq);
+      if (!jpForm.reportValidity()) return;
+      jpForm.elements.country.value = 'JP';
+      jpForm.elements.keyword.value = b.dataset.jp;
+      jpForm.elements.category.value = b.dataset.cat;
+      jpForm.elements.payment.value = b.dataset.pay;
+      jpForm.requestSubmit();
       document.getElementById('jpResults').scrollIntoView({ behavior: 'smooth' });
     }));
-    renderResultsInto('jpResults', jpQ);
-    renderResultsInto('ovResults', otherQ);
   }
 
   /* ---------- 權益到期中心 ---------- */
