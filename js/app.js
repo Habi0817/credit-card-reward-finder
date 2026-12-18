@@ -933,11 +933,20 @@
       const recs = ((analysis && analysis.recommendations) || []).slice(0, 3);
       const amount = (analysis && analysis.amount) || 1000;
       const gapCount = coverage.filter((x) => x.gap).length;
+      const conditionalCount = coverage.filter((x) => !x.gap && x.best && x.best.conditionalEstimate).length;
+      const coveredCount = coverage.length - gapCount - conditionalCount;
+      const summaryText = gapCount
+        ? `有 ${gapCount} 個類別是缺口${conditionalCount ? `，${conditionalCount} 類資格待確認` : ''}`
+        : conditionalCount === coverage.length && coverage.length
+          ? `${coverage.length} 類有候選卡，資格待確認`
+          : conditionalCount
+            ? `${coveredCount} 類已涵蓋，${conditionalCount} 類資格待確認`
+            : '各類別都有不錯的卡';
       body = `
         <div class="scenario-bar" aria-label="分析摘要">
           <span class="s-item">${ic('wallet')}已登錄 ${owned.length} 張卡</span>
           <span class="s-item">${ic('chart')}以每類消費 ${money(amount)} 比較</span>
-          <span class="s-item">${gapCount ? `有 ${gapCount} 個類別是缺口` : '各類別都有不錯的卡'}</span>
+          <span class="s-item">${summaryText}</span>
         </div>
         <h3>${ic('chart')}各類別最強的卡</h3>
         <div class="coverage-grid">
