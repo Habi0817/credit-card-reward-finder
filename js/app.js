@@ -833,7 +833,7 @@
             ${has
               ? `<button class="btn small added" disabled aria-disabled="true">${ic('check')}已登錄</button>`
               : c.discontinued
-                ? `<button class="btn small added" disabled aria-disabled="true">已停止新申辦</button>`
+                ? `<span class="tag bad">已停止新申辦</span><button class="btn small" data-add="${esc(c.id)}" aria-label="我已持有，加入 ${esc(c.bank)} ${esc(c.name)}">${ic('plus')}我已持有，加入我的卡</button>`
                 : `<button class="btn small" data-add="${esc(c.id)}" aria-label="加入 ${esc(c.bank)} ${esc(c.name)}">${ic('plus')}加入我的卡</button>`}
             <a class="official-link" href="${esc(c.officialUrl)}" target="_blank" rel="noopener">官方說明${ic('ext')}</a>
           </div>
