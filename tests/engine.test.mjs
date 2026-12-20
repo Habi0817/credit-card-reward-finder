@@ -1338,3 +1338,54 @@ test('iLEO 台灣Pay QR 掃碼：確認後計入、未確認僅基本，跨年�
   assert.equal(E.rankCards(DATA, ['first-ileo'],
     q({ amount: 1000, activityClaims: { [key]: true } })).owned[0].reward, 30);
 });
+
+test('iLEO 跨年滿千：指定支付加碼 1% 到 2026 年底，2027 掃碼確認後 2%', () => {
+  const q = (o) => ({ keyword: '', category: '一般消費', payment: '台灣Pay',
+    amount: 1000, country: 'TW', currency: 'TWD', date: '2027-01-01', channel: 'store', ...o });
+  // 2027/1/1 未確認掃碼：只計基本 0.5%，不得含已到期滿千加碼
+  const unconfirmed = E.rankCards(DATA, ['first-ileo'], q({})).owned[0];
+  assert.equal(unconfirmed.reward, 5);
+  const key = unconfirmed.claimOptions.find((o) => o.kind === 'activity').key;
+  // 確認 QR 掃碼：基本 0.5%＋掃碼 1.5%＝2%，NT$20（不是含滿千的 NT$30）
+  const confirmed = E.rankCards(DATA, ['first-ileo'],
+    q({ activityClaims: { [key]: true } })).owned[0];
+  assert.equal(confirmed.reward, 20);
+  assert.equal(confirmed.rate, 2);
+  // 2026 年內維持含滿千合計 3%
+  const before = E.rankCards(DATA, ['first-ileo'], q({ date: '2026-12-31' })).owned[0];
+  assert.equal(before.reward, 15);
+  assert.equal(E.rankCards(DATA, ['first-ileo'],
+    q({ date: '2026-12-31', activityClaims: { [key]: true } })).owned[0].reward, 30);
+  // 指定支付其他付款工具跨年同樣不給滿千加碼
+  for (const payment of ['LINE Pay', 'Apple Pay']) {
+    assert.equal(E.rankCards(DATA, ['first-ileo'], q({ payment })).owned[0].reward, 5);
+    assert.equal(E.rankCards(DATA, ['first-ileo'],
+      q({ payment, date: '2026-12-31' })).owned[0].reward, 15);
+  }
+});
+
+test('好市多未選交易型態：富邦條件式說明不計入，他行仍不受理', () => {
+  const q = (o) => ({ keyword: 'Costco', category: '超市量販', payment: 'Apple Pay',
+    amount: 1000, country: 'TW', currency: 'TWD', date: '2027-01-01', ...o });
+  const r = E.rankCards(DATA, ['fubon-costco', 'ctbc-foodpanda'], q({}));
+  const fubon = r.owned.find((x) => x.card.id === 'fubon-costco');
+  assert.equal(fubon.reward, 0); // 不得直接估門市 2%（NT$20）
+  assert.equal(fubon.channelUnknown, true);
+  assert.equal(fubon.bestEligible, false);
+  assert.match(fubon.pendingNotes.join(' '), /門市 2%.*官網 3%.*不計入預估與排名/);
+  assert.ok(!r.recommended.some((x) => x.card.id === 'fubon-costco'));
+  const other = r.owned.find((x) => x.card.id === 'ctbc-foodpanda');
+  assert.equal(other.acceptance.accepted, false);
+  assert.match(other.acceptance.message, /門市／官網/);
+  // 未登錄時也不推薦富邦（無可計入預估）
+  assert.equal(E.rankCards(DATA, [], q({})).recommended.length, 0);
+  // 明示型態保留：channel 門市 2%、官網關鍵字 3%、門市關鍵字 2%
+  assert.equal(E.rankCards(DATA, ['fubon-costco'], q({ channel: 'store' })).owned[0].reward, 20);
+  assert.equal(E.rankCards(DATA, ['fubon-costco'], q({ keyword: '好市多官網' })).owned[0].reward, 30);
+  assert.equal(E.rankCards(DATA, ['fubon-costco'], q({ keyword: '好市多門市' })).owned[0].reward, 20);
+  // 加油站不過濾、家樂福正常
+  assert.equal(E.rankCards(DATA, ['ctbc-foodpanda'],
+    q({ keyword: '好市多加油站', category: '加油', amount: 10000 })).owned[0].acceptance.accepted, true);
+  assert.ok(E.rankCards(DATA, ['ctbc-foodpanda'],
+    q({ keyword: '家樂福線上', category: '網購', channel: 'online' })).owned[0].reward > 0);
+});

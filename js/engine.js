@@ -612,8 +612,9 @@
       !kw.includes('加油') && q.category !== '加油';
     if (costco && card.id !== 'fubon-costco') {
       const online = channel === 'online' || /官網|線上/.test(q.keyword || '');
+      const where = online ? '官網' : channel === 'store' ? '門市' : '門市／官網';
       return { accepted: false, kind: 'merchant', short: '無法在此刷卡',
-        message: '台灣好市多' + (online ? '官網' : '門市') +
+        message: '台灣好市多' + where +
           '只接受富邦 Costco 聯名卡，此卡無法在此刷卡。' };
     }
     return { accepted: true };
@@ -643,13 +644,15 @@
     const query = { ...q, date: refDate, claimCardId: card.id };
     if (!query.currency && query.country === 'TW') query.currency = 'TWD';
     query.resolvedChannel = channelOf(query);
-    // 好市多未明示交易型態時：關鍵字含官網／線上視為官網，其餘視為實體門市
-    // （加油站另行判斷，不套門市／官網受理與費率）。
-    if (!query.resolvedChannel && (!query.country || query.country === 'TW') &&
-        norm(query.keyword).includes('costco') && !norm(query.keyword).includes('加油') &&
-        query.category !== '加油') {
-      query.resolvedChannel = /官網|線上/.test(query.keyword || '') ? 'online' : 'store';
-    }
+    // 好市多交易型態：關鍵字含官網／線上視為官網；未明示門市／官網且未選型態時
+    // 不得假設門市直接估 2%（與「無法判斷時限定優惠不計入」一致），富邦卡改條件式
+    // 說明門市 2%／官網 3%、不計入預估與排名（加油站另行判斷，不套此規則）。
+    const costcoKw = (!query.country || query.country === 'TW') &&
+      norm(query.keyword).includes('costco') && !norm(query.keyword).includes('加油') &&
+      query.category !== '加油';
+    if (!query.resolvedChannel && costcoKw && /官網|線上/.test(query.keyword || ''))
+      query.resolvedChannel = 'online';
+    const costcoChannelUnknown = costcoKw && !query.resolvedChannel && card.id === 'fubon-costco';
     query.merchantKey = norm(query.keyword).replace(/王品瘋pay/g, '');
     const context = { options: new Map(), notes: new Set(), postingUntil: null, hint: null };
     if (query.resolvedChannel === 'conflict')
@@ -759,23 +762,30 @@
       }
     }
     if (!candidates.length) {
-      const reason = expiredNote || [...context.notes][0] || '本次無已確認可計入的回饋';
+      const channelNote = '請先選交易型態：好市多實體門市 2%、官網 3%，未選交易型態前不計入預估與排名';
+      const channelUnknown = costcoChannelUnknown && !expired;
+      const reason = channelUnknown ? channelNote
+        : expiredNote || [...context.notes][0] || '本次無已確認可計入的回饋';
       return {
-        card, rule: { plan: '權益待確認', rate: 0, cap: null, conditions: reason },
+        card, rule: { plan: channelUnknown ? '需選交易型態' : '權益待確認', rate: 0, cap: null, conditions: reason },
         rate: 0, baseRate: 0,
-        // 舊趴數僅作條件式參考（續辦確認後才可能適用），不計入預估與排名
-        potentialRate: Math.max(0, ...matches.map((r) => r.rate || 0)), effectiveRate: 0,
+        // 舊趴數僅作條件式參考（續辦確認後才可能適用），不計入預估與排名；
+        // 好市多未選型態以官網 3% 為條件式上限參考，同樣不計入
+        potentialRate: channelUnknown ? 3 : Math.max(0, ...matches.map((r) => r.rate || 0)), effectiveRate: 0,
+        channelUnknown,
         coupon: null, couponReward: 0, couponFixed: false, baseReward: 0, couponState: 'inactive',
         conditionalCoupon: null, conditionalCouponReward: 0,
         exhaustedCoupon: null, exhaustedCouponReward: 0,
         conditionalUpside: null, conditionalUpsideReward: 0,
         cap: null, capUnlimited: false, capYearly: null,
-        capRows: [{ key: 'expired', label: '回饋', state: 'unknown', text: expired ? '待確認（權益已到期）' : '回饋待確認' }],
+        capRows: [{ key: 'expired', label: '回饋', state: 'unknown', text: channelUnknown ? '待選交易型態（門市 2%／官網 3% 未計入）' : expired ? '待確認（權益已到期）' : '回饋待確認' }],
         conditionsText: reason + (baseExpired && card.baseExpiryNote ? '；' + card.baseExpiryNote : ''),
         noteText: stripCouponText(card.note),
         otherOffers: otherOffersOf(card, query),
         reward: 0, rawReward: 0, capped: false, expiry: card.benefitExpiry,
-        expired, expiredNote, baseExpired, bestEligible: false, ...offerInfo(), difficulty: '無腦刷', difficultyLevel: 0, verifiedAt,
+        expired, expiredNote, baseExpired, bestEligible: false, ...offerInfo(),
+        ...(channelUnknown ? { pendingNotes: [channelNote] } : {}),
+        difficulty: '無腦刷', difficultyLevel: 0, verifiedAt,
         prerequisite: null, prerequisiteState: null, conditionalEstimate: false,
         ...noRewardFees(), payment: query.payment || ''
       };

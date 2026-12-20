@@ -420,6 +420,7 @@
     // 固定贈點與現折不換算為百分比。未確認的券不加到本筆回饋率。
     const blocked = r.acceptance && !r.acceptance.accepted;
     const ratePill = blocked ? r.acceptance.short
+      : r.channelUnknown ? '需選交易型態（門市 2%／官網 3%，未計入）'
       : r.zeroReward ? '回饋率 0%（無回饋）'
       : rule.discountEquivalent ? `折扣等值最高 ${r.rate}%`
       : r.fixedReward > 0 ? `固定贈 ${r.fixedReward} 點`
@@ -438,6 +439,7 @@
       : '';
     const prereq = r.prerequisite || (!expired && !r.zeroReward && (rule.prerequisite || c.prerequisite));
     const rewardLabel = blocked ? '無法使用'
+      : r.channelUnknown ? '未計入預估'
       : rule.discountEquivalent && ranked ? '預估折扣等值'
       : r.conditionalEstimate || prereq
       ? (overseas ? '條件估算淨回饋（扣手續費）' : '條件估算回饋')
@@ -452,7 +454,7 @@
           <div class="bank-line">${esc(c.rewardType)}</div>
           <div class="badge-row">
             ${ranked ? `<span class="tag diff ${DIFF_CLASS[diff] || ''}">${esc(diff)}</span>` : ''}
-            ${blocked ? `<span class="tag bad">${esc(r.acceptance.short)}</span>` : r.zeroReward ? '<span class="tag bad">此筆無回饋</span>' : ''}
+            ${blocked ? `<span class="tag bad">${esc(r.acceptance.short)}</span>` : r.channelUnknown ? '<span class="tag bad">需選交易型態</span>' : r.zeroReward ? '<span class="tag bad">此筆無回饋</span>' : ''}
             ${expired ? '<span class="tag bad">權益已到期／待確認</span>' : ''}
             ${c.lounge ? '<span class="tag good">貴賓室</span>' : ''}${c.transfer ? '<span class="tag good">機場接送</span>' : ''}
           </div>
