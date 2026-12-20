@@ -533,7 +533,7 @@
     if (res.acceptance) {
       html += `<div class="coupon-note exhausted-note" role="alert">${ic('alert')}<span><strong>${esc(res.acceptance.message)}</strong></span></div>`;
     }
-    if (!owned.length) {
+    if (!owned.length && !res.acceptance?.hideRanking) {
       html += emptyState('card', '您目前尚未登錄卡片',
         '先登錄您有的卡，之後查詢就會直接幫您挑最划算的一張。登錄不記名、不需要卡號。',
         '#cards', '去登錄我的卡片');

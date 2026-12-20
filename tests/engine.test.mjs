@@ -1289,6 +1289,11 @@ test('受理判斷：日本實體門市台灣 LINE Pay 不列排行，PayPay 與
   assert.equal(blocked.recommended.length, 0);
   assert.equal(blocked.acceptance.hideRanking, true);
   assert.match(blocked.acceptance.message, /改選/);
+  // 未登錄任何卡時也要提示改選並隱藏排行，不能只剩空清單
+  const noOwned = E.rankCards(DATA, [], q({}));
+  assert.equal(noOwned.recommended.length, 0);
+  assert.equal(noOwned.acceptance.hideRanking, true);
+  assert.match(noOwned.acceptance.message, /改選實體刷卡、PayPay/);
   assert.ok(E.rankCards(DATA, ['taishin-richart'], q({ payment: 'PayPay' })).recommended.length > 0);
   assert.ok(E.rankCards(DATA, ['taishin-richart'], q({ payment: '實體刷卡' })).recommended.length > 0);
   // 台灣 LINEGO＋LINE Pay 不受影響

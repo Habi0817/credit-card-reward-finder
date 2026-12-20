@@ -619,7 +619,13 @@
     return { accepted: true };
   }
   // 查詢層級受理摘要：已登錄卡全數不可用時，給已登錄區一句總提示。
+  // 付款工具地區不可用是查詢本身的問題，與有沒有登錄卡無關：
+  // 未登錄任何卡時也要提示改選付款方式並隱藏排行，不能只剩空清單。
   function acceptanceSummary(q, ownedResults) {
+    if (q.country === 'JP' && q.payment === 'LINE Pay' && channelOf(q) === 'store') {
+      return { kind: 'payment-region', hideRanking: true,
+        message: '台灣 LINE Pay 無法在日本實體門市使用，請改選實體刷卡、PayPay 等可用付款方式；本次不列選卡排行。' };
+    }
     const blocked = (ownedResults || []).filter(r => r.acceptance && !r.acceptance.accepted);
     if (!blocked.length || blocked.length < (ownedResults || []).length) return null;
     const kind = blocked[0].acceptance.kind;
