@@ -1248,3 +1248,15 @@ test('已停止新申辦卡不進申辦推薦與組合推薦，既有持卡仍�
   const pf = E.portfolioAnalysis(DATA, [], 1000, '2026-12-18');
   assert.ok(!pf.recommendations.some((r) => r.card.id === 'ctbc-lol'));
 });
+
+test('站名加停車不命中高鐵購票加碼', () => {
+  const q = (keyword) => ({ keyword, category: '交通', payment: '實體刷卡', amount: 1000, country: 'TW', currency: 'TWD', date: '2027-01-04', channel: 'store' });
+  const richart = (kw) => E.rankCards(DATA, ['taishin-richart'], q(kw)).owned[0];
+  assert.equal(richart('嘟嘟房停車場').reward, 3);
+  assert.equal(richart('高鐵桃園站嘟嘟房').reward, 3);
+  assert.equal(richart('高鐵桃園站停車場').reward, 3);
+  assert.equal(richart('高鐵官方購票').reward, 33);
+  const cube = (kw) => E.rankCards(DATA, ['cathay-cube'], q(kw)).owned[0];
+  assert.equal(cube('高鐵桃園站停車場').reward, 3);
+  assert.equal(cube('高鐵官方購票').reward, 33);
+});
