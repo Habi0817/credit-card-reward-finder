@@ -418,7 +418,9 @@
     const feeText = opts.recommended ? annualFeeText(c) : '';
     const verified = cardVerifiedAt(c, r);
     // 固定贈點與現折不換算為百分比。未確認的券不加到本筆回饋率。
-    const ratePill = r.zeroReward ? '回饋率 0%（無回饋）'
+    const blocked = r.acceptance && !r.acceptance.accepted;
+    const ratePill = blocked ? r.acceptance.short
+      : r.zeroReward ? '回饋率 0%（無回饋）'
       : rule.discountEquivalent ? `折扣等值最高 ${r.rate}%`
       : r.fixedReward > 0 ? `固定贈 ${r.fixedReward} 點`
       : r.coupon?.fixedReward != null ? `點數回饋 ${r.baseRate}%＋領券現折 ${money(r.couponReward)}`
@@ -435,7 +437,8 @@
       ? `<div class="coupon-note exhausted-note">${ic('clock')}<span><strong>${esc(r.expiredNote || '權益已到期，新權益待確認，加碼未計入預估')}</strong>；${r.baseExpired ? '基本回饋亦已到期，預估與排名均未計入' : '預估僅計存續基本回饋，排名亦同'}，請查銀行新權益公告。</span></div>`
       : '';
     const prereq = r.prerequisite || (!expired && !r.zeroReward && (rule.prerequisite || c.prerequisite));
-    const rewardLabel = rule.discountEquivalent && ranked ? '預估折扣等值'
+    const rewardLabel = blocked ? '無法使用'
+      : rule.discountEquivalent && ranked ? '預估折扣等值'
       : r.conditionalEstimate || prereq
       ? (overseas ? '條件估算淨回饋（扣手續費）' : '條件估算回饋')
       : (overseas ? '預估淨回饋（扣手續費）' : '預估回饋');
@@ -449,14 +452,14 @@
           <div class="bank-line">${esc(c.rewardType)}</div>
           <div class="badge-row">
             ${ranked ? `<span class="tag diff ${DIFF_CLASS[diff] || ''}">${esc(diff)}</span>` : ''}
-            ${r.zeroReward ? '<span class="tag bad">此筆無回饋</span>' : ''}
+            ${blocked ? `<span class="tag bad">${esc(r.acceptance.short)}</span>` : r.zeroReward ? '<span class="tag bad">此筆無回饋</span>' : ''}
             ${expired ? '<span class="tag bad">權益已到期／待確認</span>' : ''}
             ${c.lounge ? '<span class="tag good">貴賓室</span>' : ''}${c.transfer ? '<span class="tag good">機場接送</span>' : ''}
           </div>
         </div>
         <div class="reward-box">
           <div class="reward-label">${rewardLabel}</div>
-          <div class="reward-big">${money(headline)}</div>
+          <div class="reward-big">${blocked ? '—' : money(headline)}</div>
           ${fxFeeEstimated ? `<span class="fx-estimate">手續費暫估 ${fxFeeRate}%</span>` : ''}
           <span class="rate-pill${ranked ? '' : ' inactive'}">${esc(ratePill)}</span>
           ${prerequisiteChip(prereq)}
@@ -527,6 +530,9 @@
       </div>
       <div class="section-head"><h3>${ic('card')}您已登錄的卡片</h3>
         <span class="section-count">${owned.length ? `共 ${res.owned.length} 張` : '尚未登錄'}</span></div>`;
+    if (res.acceptance) {
+      html += `<div class="coupon-note exhausted-note" role="alert">${ic('alert')}<span><strong>${esc(res.acceptance.message)}</strong></span></div>`;
+    }
     if (!owned.length) {
       html += emptyState('card', '您目前尚未登錄卡片',
         '先登錄您有的卡，之後查詢就會直接幫您挑最划算的一張。登錄不記名、不需要卡號。',
@@ -543,6 +549,7 @@
         return row;
       }).join('')}</div>`;
     }
+    if (!res.acceptance?.hideRanking) {
     html += `<div class="recommend-head">
         <div><h3>${ic('spark')}推薦您申辦</h3>
         <p>您尚未登錄、但在此情境回饋很好的卡。申辦前請評估年費與使用習慣。</p></div>
@@ -551,6 +558,7 @@
     html += res.recommended.length
       ? `<div class="result-list recommend-list">${res.recommended.map((r, i) => resultCard(r, i, false, res.query, { recommended: true, page: location.hash })).join('')}</div>`
       : `<div style="margin-top:14px">${emptyState('check', '目前沒有其他推薦卡片', '這次沒有其他可確認正回饋的申辦建議。', null, null)}</div>`;
+    }
     html += `<p class="meta" style="margin-top:18px">${esc(DATA.disclaimer)}</p></section>`;
     el.innerHTML = html;
     bindSort(containerId, sortState, () => renderResultsInto(containerId, q, claims));

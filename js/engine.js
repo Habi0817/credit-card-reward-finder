@@ -173,6 +173,7 @@
           (overseas && countries.includes('OVERSEAS')))) return false;
     if (rule.excludeCategories?.includes(q.category) || rule.excludePayments?.includes(q.payment)) return false;
     if (rule.minAmount && (q.amount || 0) < rule.minAmount) return false;
+    if (rule.maxAmount != null && (q.amount || 0) > rule.maxAmount) return false;
     const date = /^\d{4}-\d{2}-\d{2}/.test(q.date || '') ? q.date : todayISO();
     if (!ignorePeriod && ((rule.validFrom && date < rule.validFrom) || (rule.validUntil && date > rule.validUntil))) return false;
 
@@ -516,7 +517,7 @@
     const localOrGeneral = !rule.countries || rule.countries.some(c => c === '*' || c === 'TW');
     return localOrGeneral && cats.includes('*') && !rule.merchantOnly && !rule.channels &&
       !(rule.merchants && rule.merchants.length) &&
-      !(rule.payments && rule.payments.length) && !rule.minAmount;
+      !(rule.payments && rule.payments.length) && !rule.minAmount && rule.maxAmount == null;
   }
 
   // 先審查活動資格，再比較方案。未取得的加碼不能靠難度、上限或潛在百分比贏得排序。
@@ -591,6 +592,44 @@
     return rule;
   }
 
+  // 受理判斷層：先判斷這張卡在此商家／付款工具／地區能不能刷，再算回饋。
+  // 不受理者不給回饋預估、不參與排名（申辦推薦一律排除），已登錄清單仍顯示原因。
+  // 三種情形：商家只收特定卡（台灣好市多門市／官網）、付款工具地區不可用
+  // （台灣 LINE Pay 於日本實體門市）、卡片無法綁定支付工具（台新 Pay 限台新卡）。
+  function acceptanceOf(card, q) {
+    const kw = norm(q.keyword);
+    const channel = q.resolvedChannel ?? channelOf(q);
+    if (q.country === 'JP' && q.payment === 'LINE Pay' && channel === 'store') {
+      return { accepted: false, kind: 'payment-region', hideRanking: true,
+        short: '此付款方式不可用',
+        message: '台灣 LINE Pay 無法在日本實體門市使用，請改選實體刷卡、PayPay 等可用付款方式；本次不列選卡排行。' };
+    }
+    if (q.payment === '台新Pay' && card.bank !== '台新銀行') {
+      return { accepted: false, kind: 'payment-binding', short: '不支援綁定台新 Pay',
+        message: '不支援綁定台新 Pay：台新 Pay 僅能綁定本人名下的台新支付工具，此卡無法以台新 Pay 付款。' };
+    }
+    const costco = (!q.country || q.country === 'TW') && kw.includes('costco') &&
+      !kw.includes('加油') && q.category !== '加油';
+    if (costco && card.id !== 'fubon-costco') {
+      const online = channel === 'online' || /官網|線上/.test(q.keyword || '');
+      return { accepted: false, kind: 'merchant', short: '無法在此刷卡',
+        message: '台灣好市多' + (online ? '官網' : '門市') +
+          '只接受富邦 Costco 聯名卡，此卡無法在此刷卡。' };
+    }
+    return { accepted: true };
+  }
+  // 查詢層級受理摘要：已登錄卡全數不可用時，給已登錄區一句總提示。
+  function acceptanceSummary(q, ownedResults) {
+    const blocked = (ownedResults || []).filter(r => r.acceptance && !r.acceptance.accepted);
+    if (!blocked.length || blocked.length < (ownedResults || []).length) return null;
+    const kind = blocked[0].acceptance.kind;
+    const message = kind === 'payment-region' ? blocked[0].acceptance.message
+      : kind === 'payment-binding'
+        ? '已登錄的卡片無法綁定台新 Pay，請改選其他付款方式，或使用台新銀行卡片。'
+        : '已登錄的卡片無法在此刷卡：' + blocked[0].acceptance.message;
+    return { kind, message, hideRanking: kind === 'payment-region' };
+  }
+
   // 為一張卡挑出此情境最佳規則（以扣除海外手續費後的 netReward 為準，國內等同 reward）。
   // data 為選填（提供 verifiedAt / lastUpdated 後備值），舊呼叫 bestForCard(card, q) 仍可用。
   function bestForCard(card, q, data) {
@@ -598,6 +637,13 @@
     const query = { ...q, date: refDate, claimCardId: card.id };
     if (!query.currency && query.country === 'TW') query.currency = 'TWD';
     query.resolvedChannel = channelOf(query);
+    // 好市多未明示交易型態時：關鍵字含官網／線上視為官網，其餘視為實體門市
+    // （加油站另行判斷，不套門市／官網受理與費率）。
+    if (!query.resolvedChannel && (!query.country || query.country === 'TW') &&
+        norm(query.keyword).includes('costco') && !norm(query.keyword).includes('加油') &&
+        query.category !== '加油') {
+      query.resolvedChannel = /官網|線上/.test(query.keyword || '') ? 'online' : 'store';
+    }
     query.merchantKey = norm(query.keyword).replace(/王品瘋pay/g, '');
     const context = { options: new Map(), notes: new Set(), postingUntil: null, hint: null };
     if (query.resolvedChannel === 'conflict')
@@ -614,6 +660,28 @@
         ? '權益已到期（' + card.baseValidUntil + '），' + refDate.slice(0, 4) + '新權益待確認，未計入預估'
         : '權益已到期（' + card.benefitExpiry + '），新權益待確認，加碼未計入預估';
     const verifiedAt = card.verifiedAt || (data && (data.verifiedAt || data.lastUpdated)) || null;
+    const acceptance = acceptanceOf(card, query);
+    if (!acceptance.accepted) {
+      return {
+        card, rule: { plan: '無法使用', rate: 0, cap: null, conditions: acceptance.message },
+        rate: 0, baseRate: 0, potentialRate: 0, effectiveRate: 0,
+        coupon: null, couponReward: 0, couponFixed: false, baseReward: 0, couponState: 'inactive',
+        conditionalCoupon: null, conditionalCouponReward: 0,
+        exhaustedCoupon: null, exhaustedCouponReward: 0,
+        conditionalUpside: null, conditionalUpsideReward: 0,
+        cap: null, capUnlimited: false, capYearly: null,
+        capRows: [{ key: 'acceptance', label: '受理', state: 'capped', text: acceptance.short }],
+        conditionsText: acceptance.message, noteText: stripCouponText(card.note),
+        otherOffers: [], claimOptions: [], pendingNotes: [], postingUntil: null,
+        reward: 0, rawReward: 0, capped: false, expiry: card.benefitExpiry,
+        expired, expiredNote, baseExpired,
+        difficulty: '無腦刷', difficultyLevel: 0, verifiedAt,
+        fxFeeRate: 0, fxFeeEstimated: false, fxFee: 0, netReward: 0,
+        payment: query.payment || '', zeroReward: true, zeroRewardNote: acceptance.message,
+        bestEligible: false, acceptance,
+        prerequisite: null, prerequisiteState: null, conditionalEstimate: false
+      };
+    }
     const matches = [];
     for (const source of card.rules || []) {
       // 只有明列未搭配指定付款時仍可得到的費率，才產生基本方案。
@@ -774,7 +842,7 @@
       ? (hint.plan.includes('指定') ? hint.plan + '，最高 ' : hint.plan + '指定通路最高 ') + hint.rate + '%，' +
         (hint.merchants?.length ? '未命中指定商家' : '指定名單待確認') + '，未計入預估'
       : '';
-    return { ...best, ...offerInfo(), designatedHint };
+    return { ...best, ...offerInfo(), designatedHint, acceptance };
   }
 
   // 排序：已過期（expired）一律排在未過期之後，不受 sortKey / dir 影響。
@@ -832,10 +900,13 @@
       if (!r) continue;
       (ownedSet.has(card.id) ? owned : others).push(r);
     }
+    const ownedSorted = sortResults(owned, sortKey || 'reward', sortDir || 'desc');
     return {
       query: q,
-      owned: sortResults(owned, sortKey || 'reward', sortDir || 'desc'),
-      recommended: sortResults(others.filter(r => !r.expired && !(r.card && r.card.discontinued) && r.netReward > 0), sortKey || 'reward', sortDir || 'desc').slice(0, 7)
+      owned: ownedSorted,
+      acceptance: acceptanceSummary(q, ownedSorted),
+      recommended: sortResults(others.filter(r => !r.expired && !(r.card && r.card.discontinued) &&
+        !(r.acceptance && !r.acceptance.accepted) && r.netReward > 0), sortKey || 'reward', sortDir || 'desc').slice(0, 7)
     };
   }
 
@@ -1038,7 +1109,7 @@
     return { ids, invalid };
   }
 
-  const api = { guessCategory, guessPayment, isMobilePayment, paymentMatches, MOBILE_PAYMENTS, ruleMatches, estimate, bestForCard, sortResults, rankCards, daysUntil, expiringCards, searchLounge, searchTransfer, difficultyOf, couponActive, couponApplicable, couponStateOf, norm, capInfo, otherOffersOf, stripCouponText, quickQuery, DIFFICULTY_LABELS, portfolioAnalysis, encodeOwned, decodeOwned, zeroRewardOf, todayISO, isBaseRule, prerequisiteOf };
+  const api = { guessCategory, guessPayment, isMobilePayment, paymentMatches, MOBILE_PAYMENTS, ruleMatches, estimate, bestForCard, sortResults, rankCards, daysUntil, expiringCards, searchLounge, searchTransfer, difficultyOf, couponActive, couponApplicable, couponStateOf, norm, capInfo, otherOffersOf, stripCouponText, quickQuery, DIFFICULTY_LABELS, portfolioAnalysis, encodeOwned, decodeOwned, zeroRewardOf, acceptanceOf, todayISO, isBaseRule, prerequisiteOf };
   root.RewardEngine = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

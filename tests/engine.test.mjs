@@ -1260,3 +1260,76 @@ test('站名加停車不命中高鐵購票加碼', () => {
   assert.equal(cube('高鐵桃園站停車場').reward, 3);
   assert.equal(cube('高鐵官方購票').reward, 33);
 });
+
+test('受理判斷：好市多門市與官網只接受富邦 Costco 聯名卡', () => {
+  const q = (o) => ({ keyword: '好市多', category: '超市量販', payment: '實體刷卡',
+    amount: 10000, country: 'TW', currency: 'TWD', date: '2027-01-01', channel: 'store', ...o });
+  const store = E.rankCards(DATA, ['ctbc-foodpanda', 'taishin-richart'], q({}));
+  assert.ok(store.owned.every((r) => r.reward === 0 && r.acceptance.accepted === false));
+  assert.match(store.acceptance.message, /已登錄的卡片無法在此刷卡/);
+  assert.deepEqual(store.recommended.map((r) => r.card.id), ['fubon-costco']);
+  assert.equal(E.rankCards(DATA, ['fubon-costco'], q({ keyword: 'ＣＯＳＴＣＯ' })).owned[0].reward, 200);
+  const online = E.rankCards(DATA, ['ctbc-foodpanda'], q({ keyword: '好市多官網', category: '網購', channel: 'online' }));
+  assert.equal(online.owned[0].acceptance.accepted, false);
+  assert.deepEqual(online.recommended.map((r) => r.card.id), ['fubon-costco']);
+  assert.equal(E.rankCards(DATA, ['fubon-costco'], q({ keyword: '好市多官網', category: '網購', channel: 'online' })).owned[0].reward, 300);
+  // 加油站不套門市／官網過濾；家樂福線上不被一起過濾
+  assert.equal(E.rankCards(DATA, ['ctbc-foodpanda'], q({ keyword: '好市多加油站', category: '加油' })).owned[0].acceptance.accepted, true);
+  const carrefour = E.rankCards(DATA, ['ctbc-foodpanda'], q({ keyword: '家樂福線上', category: '網購', channel: 'online', amount: 1000 }));
+  assert.equal(carrefour.owned[0].acceptance.accepted, true);
+  assert.ok(carrefour.owned[0].reward > 0);
+});
+
+test('受理判斷：日本實體門市台灣 LINE Pay 不列排行，PayPay 與實體卡保留', () => {
+  const q = (o) => ({ keyword: '日本 Blue Bottle 博多', category: '餐飲', payment: 'LINE Pay',
+    amount: 1000, country: 'JP', currency: 'JPY', date: '2027-02-12', channel: 'store', ...o });
+  const blocked = E.rankCards(DATA, ['taishin-richart'], q({}));
+  assert.equal(blocked.owned[0].acceptance.kind, 'payment-region');
+  assert.equal(blocked.owned[0].reward, 0);
+  assert.equal(blocked.recommended.length, 0);
+  assert.equal(blocked.acceptance.hideRanking, true);
+  assert.match(blocked.acceptance.message, /改選/);
+  assert.ok(E.rankCards(DATA, ['taishin-richart'], q({ payment: 'PayPay' })).recommended.length > 0);
+  assert.ok(E.rankCards(DATA, ['taishin-richart'], q({ payment: '實體刷卡' })).recommended.length > 0);
+  // 台灣 LINEGO＋LINE Pay 不受影響
+  const linego = E.rankCards(DATA, ['taishin-richart'], { keyword: 'LINEGO', category: '交通',
+    payment: 'LINE Pay', amount: 1000, country: 'TW', currency: 'TWD', date: '2027-01-01' });
+  assert.equal(linego.owned[0].reward, 33);
+});
+
+test('受理判斷：台新 Pay 限台新卡，台灣 Pay 不套此限制', () => {
+  const q = (o) => ({ keyword: '7-ELEVEN', category: '超商', payment: '台新Pay',
+    amount: 1000, country: 'TW', currency: 'TWD', date: '2027-01-04', channel: 'store', ...o });
+  for (const keyword of ['7-ELEVEN', '全家']) {
+    const r = E.rankCards(DATA, ['ctbc-foodpanda'], q({ keyword }));
+    assert.equal(r.owned[0].acceptance.short, '不支援綁定台新 Pay');
+    assert.equal(r.owned[0].reward, 0);
+    assert.ok(!r.recommended.some((x) => x.card.bank !== '台新銀行'));
+    assert.match(r.acceptance.message, /改選其他付款方式/);
+  }
+  assert.equal(E.rankCards(DATA, ['taishin-richart'], q({})).owned[0].reward, 38);
+  assert.equal(E.rankCards(DATA, ['taishin-richart'], q({ payment: 'LINE Pay' })).owned[0].reward, 0);
+  const twPay = E.rankCards(DATA, ['ctbc-foodpanda'], q({ payment: '台灣Pay' }));
+  assert.equal(twPay.owned[0].acceptance.accepted, true);
+  assert.ok(twPay.owned[0].reward > 0);
+});
+
+test('iLEO 台灣Pay QR 掃碼：確認後計入、未確認僅基本，跨年不標到期', () => {
+  const q = (o) => ({ keyword: '', category: '一般消費', payment: '台灣Pay',
+    amount: 100, country: 'TW', currency: 'TWD', date: '2026-12-31', ...o });
+  for (const date of ['2026-12-31', '2027-01-01']) {
+    const unconfirmed = E.rankCards(DATA, ['first-ileo'], q({ date })).owned[0];
+    assert.equal(unconfirmed.reward, 1);
+    assert.ok(!unconfirmed.pendingNotes.some((n) => n.includes('已到期')));
+    const option = unconfirmed.claimOptions.find((o) => o.kind === 'activity');
+    assert.ok(option && option.checked === null);
+    const confirmed = E.rankCards(DATA, ['first-ileo'],
+      q({ date, activityClaims: { [option.key]: true } })).owned[0];
+    assert.equal(confirmed.reward, 3); // 基本 NT$1＋掃碼 NT$2，分開捨去
+  }
+  const big = E.rankCards(DATA, ['first-ileo'], q({ amount: 1000 })).owned[0];
+  assert.equal(big.reward, 15); // 未確認掃碼：基本＋指定支付 1.5%
+  const key = big.claimOptions.find((o) => o.kind === 'activity').key;
+  assert.equal(E.rankCards(DATA, ['first-ileo'],
+    q({ amount: 1000, activityClaims: { [key]: true } })).owned[0].reward, 30);
+});
