@@ -1479,3 +1479,55 @@ test('UniCard 蝦皮指定通路與 LINE Pay 行動支付配對、超商排除',
   // OPEN錢包獨立活動不被超商排除誤殺（名額未確認時計基本、非 0）
   assert.ok(uni({ keyword: '7-ELEVEN', category: '超商', payment: 'OPEN錢包', amount: 300, channel: 'store' }).reward > 0);
 });
+
+test('UniCard 週三玉山日排除全聯線上購，線上購一般回饋歸零', () => {
+  const q = (o) => ({ keyword: '全聯線上購', category: '網購', payment: '全支付', amount: 1000,
+    country: 'TW', currency: 'TWD', date: '2026-12-23', channel: 'online', ...o });
+  const uni = (o) => E.rankCards(DATA, ['esun-unicard'], q(o)).owned[0];
+  // 線上購：週三領券加碼不適用、一般回饋亦排除，且不出現已領券確認選項
+  const online = uni({});
+  assert.equal(online.reward, 0);
+  assert.equal(online.claimOptions.length, 0);
+  assert.match(online.zeroRewardNote, /全聯線上購/);
+  assert.equal(uni({ payment: 'PX Pay' }).reward, 0);
+  assert.equal(uni({ channel: undefined, category: '超市量販' }).reward, 0);
+  assert.equal(uni({ keyword: '大全聯線上購' }).reward, 0);
+  // 門市正例：未領券不計入 100 點；已領券固定 100 點
+  const storeQ = q({ keyword: '全聯', category: '超市量販', channel: 'store' });
+  assert.equal(E.rankCards(DATA, ['esun-unicard'], storeQ).owned[0].reward, 10);
+  const claimed = withClaim('esun-unicard', 'coupon', storeQ);
+  assert.equal(E.rankCards(DATA, ['esun-unicard'], claimed).owned[0].reward, 100);
+});
+
+test('Uber One 會員費不套叫車指定通路，叫車與外送保留', () => {
+  const q = (o) => ({ keyword: 'Uber One 會員費', category: '一般消費', payment: '實體刷卡',
+    amount: 1990, country: 'TW', currency: 'TWD', date: '2027-01-04', channel: 'online', ...o });
+  const cube = (o) => E.rankCards(DATA, ['cathay-cube'], q(o)).owned[0];
+  // 會員費回到一般回饋（固定回饋 1.2%），不再是趣旅行 3.3% 的 66 點
+  const fee = cube({});
+  assert.equal(fee.rule.plan, '固定回饋');
+  assert.equal(fee.reward, 24);
+  assert.notEqual(cube({ category: '影音訂閱' }).rule.rate, 3.3);
+  assert.equal(cube({ keyword: 'Uber 訂閱', category: '交通' }).reward, 6);
+  // Richart 天天刷同類誤套一併排除
+  assert.equal(E.rankCards(DATA, ['taishin-richart'], q({})).owned[0].reward, 5);
+  // 正例：Uber 叫車仍 3.3%，Uber Eats 外送判斷不誤傷
+  assert.equal(cube({ keyword: 'Uber', category: '交通', amount: 1000 }).reward, 33);
+  assert.equal(cube({ keyword: 'Uber Eats', category: '外送', amount: 1000 }).reward, 33);
+  assert.equal(E.rankCards(DATA, ['taishin-richart'],
+    q({ keyword: 'Uber', category: '交通', amount: 1000 })).owned[0].reward, 33);
+});
+
+test('彈出選單焦點陷阱與關閉還焦點（靜態檢查）', async () => {
+  const { readFileSync } = await import('node:fs');
+  const app = readFileSync(new URL('../js/app.js', import.meta.url), 'utf8');
+  // 國家選單：開啟記住觸發按鈕、Tab 陷阱、關閉還焦點
+  assert.match(app, /sheetReturnFocus = trigger \|\| document\.activeElement/);
+  assert.match(app, /wrap\.addEventListener\('keydown', \(e\) => trapTab\(e, wrap\)\)/);
+  assert.match(app, /sheetReturnFocus\.focus\(\)/);
+  assert.match(app, /\}, e\.currentTarget\);/);
+  // Esc 優先關選單、抽屜同樣陷阱與還焦點
+  assert.match(app, /if \(document\.getElementById\('sheetWrap'\)\) closeSheet\(\);/);
+  assert.match(app, /trapTab\(e, drawer\)/);
+  assert.match(app, /drawer\.contains\(document\.activeElement\)\) menuBtn\.focus\(\)/);
+});

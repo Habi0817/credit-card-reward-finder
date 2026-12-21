@@ -181,6 +181,25 @@
     }, 2400);
   }
 
+  /* ---------- 焦點陷阱（彈出選單／抽屜共用） ----------
+     選單開啟時 Tab／Shift+Tab 只在選單內循環，不跳到背景連結；
+     關閉後焦點還給觸發按鈕，鍵盤使用者不必重新找位置。 */
+  function focusablesIn(root) {
+    return [...root.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])')]
+      .filter((el) => !el.hidden && el.getClientRects().length);
+  }
+  function trapTab(e, root) {
+    if (e.key !== 'Tab') return;
+    const f = focusablesIn(root);
+    if (!f.length) { e.preventDefault(); return; }
+    const first = f[0], last = f[f.length - 1];
+    if (e.shiftKey && (document.activeElement === first || !root.contains(document.activeElement))) {
+      e.preventDefault(); last.focus();
+    } else if (!e.shiftKey && (document.activeElement === last || !root.contains(document.activeElement))) {
+      e.preventDefault(); first.focus();
+    }
+  }
+
   /* ---------- 選單抽屜 ---------- */
   const drawer = document.getElementById('drawer'), overlay = document.getElementById('drawerOverlay'), menuBtn = document.getElementById('menuBtn');
   const desktopMq = window.matchMedia ? window.matchMedia('(min-width:1180px)') : { matches: false };
@@ -189,11 +208,15 @@
       (drawer.classList.contains('open') && !desktopMq.matches) || !!document.getElementById('sheetWrap'));
   }
   function setDrawer(open) {
+    const wasOpen = drawer.classList.contains('open');
     drawer.classList.toggle('open', open);
     drawer.setAttribute('aria-hidden', String(!open && !desktopMq.matches));
     menuBtn.setAttribute('aria-expanded', String(open));
     overlay.hidden = !open;
     syncScrollLock();
+    if (desktopMq.matches) return; // 桌機抽屜為常駐側欄，不搬動焦點
+    if (open && !wasOpen) { const f = focusablesIn(drawer); if (f.length) f[0].focus(); }
+    else if (!open && wasOpen && drawer.contains(document.activeElement)) menuBtn.focus();
   }
   if (desktopMq.addEventListener) desktopMq.addEventListener('change', () => setDrawer(false));
   else if (desktopMq.addListener) desktopMq.addListener(() => setDrawer(false));
@@ -201,7 +224,14 @@
   document.getElementById('drawerClose').addEventListener('click', () => setDrawer(false));
   overlay.addEventListener('click', () => setDrawer(false));
   drawer.querySelectorAll('a').forEach((a) => a.addEventListener('click', () => setDrawer(false)));
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { setDrawer(false); closeSheet(); } });
+  drawer.addEventListener('keydown', (e) => {
+    if (drawer.classList.contains('open') && !desktopMq.matches) trapTab(e, drawer);
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (document.getElementById('sheetWrap')) closeSheet();
+    else if (drawer.classList.contains('open')) setDrawer(false);
+  });
 
   document.getElementById('dataMeta').textContent =
     `資料更新日期：${DATA.lastUpdated || dataDate()}${DATA.verifiedAt && DATA.verifiedAt !== DATA.lastUpdated ? `（查證日期：${DATA.verifiedAt}）` : ''}。${DATA.disclaimer}`;
@@ -1133,7 +1163,7 @@
     let selectedCountry = '';
     body.innerHTML = `
       <label>國家（點選開啟清單，可搜尋）</label>
-      <button type="button" class="btn secondary wide" id="countryPick" style="margin-top:0">${ic('globe')}<span id="countryPickText">選擇國家（目前：全部）</span></button>
+      <button type="button" class="btn secondary wide" id="countryPick" aria-haspopup="dialog" style="margin-top:0">${ic('globe')}<span id="countryPickText">選擇國家（目前：全部）</span></button>
       <label for="loungeAirport">機場</label>
       <select id="loungeAirport"><option value="">全部機場</option></select>
       <label for="loungeKeyword">關鍵字（例如：U.First、Priority Pass、長榮）</label>
@@ -1148,12 +1178,12 @@
       airportSel.innerHTML = '<option value="">全部機場</option>' + options(list, '');
     };
     fillAirports();
-    document.getElementById('countryPick').addEventListener('click', () => {
+    document.getElementById('countryPick').addEventListener('click', (e) => {
       openCountrySheet((code, name) => {
         selectedCountry = code;
         document.getElementById('countryPickText').textContent = `選擇國家（目前：${name}）`;
         fillAirports();
-      });
+      }, e.currentTarget);
     });
     const doSearch = () => {
       const list = E.searchLounge(DATA, getOwned(), {
@@ -1220,8 +1250,10 @@
   }
 
   /* 國家選擇：手機底部燈箱（bottom sheet），桌機亦可使用 */
-  function openCountrySheet(onPick) {
-    closeSheet();
+  let sheetReturnFocus = null;
+  function openCountrySheet(onPick, trigger) {
+    closeSheet(false);
+    sheetReturnFocus = trigger || document.activeElement;
     const wrap = document.createElement('div');
     wrap.id = 'sheetWrap';
     wrap.innerHTML = `<div class="overlay" id="sheetOverlay"></div>
@@ -1236,6 +1268,7 @@
       </div>`;
     document.body.appendChild(wrap);
     syncScrollLock();
+    wrap.addEventListener('keydown', (e) => trapTab(e, wrap));
     const render = (kw) => {
       const items = [{ code: '', name: '全部國家' }, ...DATA.countries]
         .filter((c) => !kw || c.name.includes(kw));
@@ -1252,7 +1285,13 @@
     document.getElementById('sheetOverlay').addEventListener('click', closeSheet);
     document.getElementById('sheetSearch').focus();
   }
-  function closeSheet() { const w = document.getElementById('sheetWrap'); if (w) w.remove(); syncScrollLock(); }
+  function closeSheet(restoreFocus = true) {
+    const w = document.getElementById('sheetWrap');
+    if (!w) return;
+    w.remove(); syncScrollLock();
+    if (restoreFocus && sheetReturnFocus && document.contains(sheetReturnFocus)) sheetReturnFocus.focus();
+    sheetReturnFocus = null;
+  }
 
   /* ---------- 國外專區 ---------- */
   function viewOverseas() {
