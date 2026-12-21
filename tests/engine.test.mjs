@@ -1389,3 +1389,66 @@ test('好市多未選交易型態：富邦條件式說明不計入，他行仍�
   assert.ok(E.rankCards(DATA, ['ctbc-foodpanda'],
     q({ keyword: '家樂福線上', category: '網購', channel: 'online' })).owned[0].reward > 0);
 });
+
+test('日本 LINE Pay 通路留白不排名，明示網購不擴大禁用', () => {
+  const q = (o) => ({ keyword: '日本 Blue Bottle 博多', category: '餐飲', payment: 'LINE Pay',
+    amount: 1000, country: 'JP', currency: 'JPY', date: '2027-02-12', ...o });
+  for (const o of [{}, { channel: 'store' }]) {
+    const r = E.rankCards(DATA, [], q(o));
+    assert.equal(r.recommended.length, 0);
+    assert.equal(r.acceptance.hideRanking, true);
+    assert.match(r.acceptance.message, /改選實體刷卡、PayPay/);
+  }
+  const owned = E.rankCards(DATA, ['hsbc-traveler'], q({}));
+  assert.equal(owned.owned[0].acceptance.accepted, false);
+  // 明示網路購物維持現行（可排名）；PayPay 與實體刷卡保留
+  assert.ok(E.rankCards(DATA, [], q({ channel: 'online' })).recommended.length > 0);
+  assert.ok(E.rankCards(DATA, [], q({ payment: 'PayPay' })).recommended.length > 0);
+  assert.ok(E.rankCards(DATA, [], q({ payment: '實體刷卡' })).recommended.length > 0);
+  // 台灣 LINEGO+LINE Pay Richart 33 保留
+  const tw = E.rankCards(DATA, ['taishin-richart'], { keyword: 'LINEGO', category: '交通',
+    payment: 'LINE Pay', amount: 1000, country: 'TW', currency: 'TWD', date: '2027-01-04', channel: 'online' });
+  assert.equal(tw.owned[0].reward, 33);
+});
+
+test('UniCard 百大指定：Uber Eats/foodpanda/momo 簡單選 3%，跨年待確認', () => {
+  const q = (o) => ({ keyword: 'Uber Eats', category: '外送', payment: '實體刷卡',
+    amount: 1000, country: 'TW', currency: 'TWD', date: '2026-12-31', channel: 'online', ...o });
+  for (const o of [{}, { keyword: 'foodpanda' }, { keyword: 'momo', category: '網購' }]) {
+    const r = E.rankCards(DATA, ['esun-unicard'], q(o)).owned[0];
+    assert.equal(r.reward, 30);
+    assert.equal(r.rate, 3);
+    assert.equal(r.conditionalEstimate, true); // 帳單e化+自扣前提未確認，條件估算
+    assert.equal(r.bestEligible, false);
+    assert.doesNotMatch(r.designatedHint || '', /指定名單待確認/);
+  }
+  // 第三方支付不認列指定通路：LINE Pay 僅一般消費
+  assert.equal(E.rankCards(DATA, ['esun-unicard'], q({ payment: 'LINE Pay' })).owned[0].reward, 10);
+  // 2027 名單未公告：不計入加碼、標待確認（僅基本1%）
+  const next = E.rankCards(DATA, ['esun-unicard'], q({ date: '2027-01-01' })).owned[0];
+  assert.equal(next.reward, 10);
+  // 加碼上限只套加碼：NT$100,000 簡單選 = 基本1,000 + 加碼上限1,000
+  assert.equal(E.rankCards(DATA, ['esun-unicard'], q({ amount: 100000 })).owned[0].reward, 2000);
+});
+
+test('CUBE 固定回饋：海外實體2.5%限門市，網購與未選型態走一般1.2%', () => {
+  const q = (o) => ({ keyword: '日本未列名書店官網', category: '網購', payment: '實體刷卡',
+    amount: 1000, country: 'JP', currency: 'JPY', date: '2027-02-12', channel: 'online', ...o });
+  const online = E.rankCards(DATA, ['cathay-cube'], q({})).owned[0];
+  assert.equal(online.rule.plan, '固定回饋');
+  assert.equal(online.rate, 1.2);
+  assert.equal(online.reward, 12);
+  assert.equal(online.netReward, -3);
+  // 未選型態：不預設實體2.5%，只計一般1.2%並提示選型態
+  const unknown = E.rankCards(DATA, ['cathay-cube'],
+    q({ keyword: '日本未列名書店', category: '一般消費', channel: undefined })).owned[0];
+  assert.equal(unknown.reward, 12);
+  assert.match(unknown.pendingNotes.join(' '), /請選擇實體門市或網路購物/);
+  // 海外實體門市保留2.5%
+  const store = E.rankCards(DATA, ['cathay-cube'],
+    q({ keyword: '日本書店', category: '一般消費', channel: 'store', payment: '街口支付' })).owned[0];
+  assert.equal(store.rate, 2.5);
+  assert.equal(store.reward, 25);
+  // 2026 年內同規則
+  assert.equal(E.rankCards(DATA, ['cathay-cube'], q({ date: '2026-12-31' })).owned[0].reward, 12);
+});
