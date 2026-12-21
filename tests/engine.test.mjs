@@ -1452,3 +1452,30 @@ test('CUBE 固定回饋：海外實體2.5%限門市，網購與未選型態走�
   // 2026 年內同規則
   assert.equal(E.rankCards(DATA, ['cathay-cube'], q({ date: '2026-12-31' })).owned[0].reward, 12);
 });
+
+test('UniCard 蝦皮指定通路與 LINE Pay 行動支付配對、超商排除', () => {
+  const q = (o) => ({ keyword: '蝦皮購物', category: '網購', payment: '實體刷卡', amount: 1000,
+    country: 'TW', currency: 'TWD', date: '2026-12-31', channel: 'online', ...o });
+  const uni = (o) => E.rankCards(DATA, ['esun-unicard'], q(o)).owned[0];
+  // 蝦皮購物／Shopee 非跨境：簡單選 30 點
+  assert.equal(uni({}).reward, 30);
+  assert.equal(uni({ keyword: 'Shopee' }).reward, 30);
+  // 跨境不命中、第三方支付不認列、2027 名單未公告只計基本
+  assert.equal(uni({ keyword: '蝦皮跨境' }).reward, 10);
+  assert.equal(uni({ payment: 'LINE Pay' }).reward, 10);
+  assert.equal(uni({ date: '2027-01-01' }).reward, 10);
+  // LINE Pay 行動支付類配對：一般餐廳 30 點（條件估算），實體刷卡不誤套
+  const dining = uni({ keyword: '台灣一般餐廳', category: '餐飲', payment: 'LINE Pay', channel: 'store' });
+  assert.equal(dining.reward, 30);
+  assert.equal(dining.conditionalEstimate, true);
+  assert.match(dining.conditionsText, /連加\*|LINEPAY\*/);
+  assert.equal(uni({ keyword: '台灣一般餐廳', category: '餐飲', channel: 'store' }).reward, 10);
+  // 已加指定商家以 LINE Pay 付款仍只計基本（商家指定限實體卡/感應支付）
+  assert.equal(uni({ keyword: 'Uber Eats', category: '外送', payment: 'LINE Pay' }).reward, 10);
+  // 超商排除含基本：LINE Pay 與實體刷卡皆 0
+  assert.equal(uni({ keyword: '7-ELEVEN', category: '超商', payment: 'LINE Pay', channel: 'store' }).reward, 0);
+  assert.equal(uni({ keyword: '全家', category: '超商', payment: 'LINE Pay', channel: 'store' }).reward, 0);
+  assert.equal(uni({ keyword: '7-ELEVEN', category: '超商', channel: 'store' }).reward, 0);
+  // OPEN錢包獨立活動不被超商排除誤殺（名額未確認時計基本、非 0）
+  assert.ok(uni({ keyword: '7-ELEVEN', category: '超商', payment: 'OPEN錢包', amount: 300, channel: 'store' }).reward > 0);
+});
