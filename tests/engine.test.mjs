@@ -1492,9 +1492,11 @@ test('UniCard 週三玉山日排除全聯線上購，線上購一般回饋歸零
   assert.equal(uni({ payment: 'PX Pay' }).reward, 0);
   assert.equal(uni({ channel: undefined, category: '超市量販' }).reward, 0);
   assert.equal(uni({ keyword: '大全聯線上購' }).reward, 0);
-  // 門市正例：未領券不計入 100 點；已領券固定 100 點
+  // 門市正例：全聯一般回饋排除，未領券估 0（僅領券條件式 100）；已領券固定 100 點
   const storeQ = q({ keyword: '全聯', category: '超市量販', channel: 'store' });
-  assert.equal(E.rankCards(DATA, ['esun-unicard'], storeQ).owned[0].reward, 10);
+  const unclaimed = E.rankCards(DATA, ['esun-unicard'], storeQ).owned[0];
+  assert.equal(unclaimed.reward, 0);
+  assert.equal(unclaimed.claimOptions.length, 1);
   const claimed = withClaim('esun-unicard', 'coupon', storeQ);
   assert.equal(E.rankCards(DATA, ['esun-unicard'], claimed).owned[0].reward, 100);
 });
@@ -1530,4 +1532,35 @@ test('彈出選單焦點陷阱與關閉還焦點（靜態檢查）', async () =>
   assert.match(app, /if \(document\.getElementById\('sheetWrap'\)\) closeSheet\(\);/);
   assert.match(app, /trapTab\(e, drawer\)/);
   assert.match(app, /drawer\.contains\(document\.activeElement\)\) menuBtn\.focus\(\)/);
+});
+
+test('UniCard 全聯全電商/PX GO 與非週三門市全支付一般回饋歸零', () => {
+  const q = (o) => ({ keyword: '全聯全電商', category: '網購', payment: '全支付', amount: 1000,
+    country: 'TW', currency: 'TWD', date: '2026-12-23', channel: 'online', ...o });
+  const uni = (o) => E.rankCards(DATA, ['esun-unicard'], q(o)).owned[0];
+  // 線上別名全歸零、不出現週三券選項
+  for (const kw of ['全聯全電商', 'PX GO!', 'PXGo!', 'PX GO', '全電商', '大全聯全電商']) {
+    const r = uni({ keyword: kw });
+    assert.equal(r.reward, 0, kw);
+    assert.equal(r.claimOptions.length, 0, kw);
+  }
+  assert.equal(uni({ keyword: 'PX GO!', payment: 'PX Pay' }).reward, 0);
+  // 週四門市全支付/PX Pay：一般回饋排除歸零
+  const thu = { keyword: '全聯', category: '超市量販', channel: 'store', date: '2026-12-24' };
+  assert.equal(uni(thu).reward, 0);
+  assert.equal(uni({ ...thu, payment: 'PX Pay' }).reward, 0);
+  assert.equal(uni({ ...thu, keyword: '大全聯' }).reward, 0);
+  // 週三門市：未領券 0＋領券選項；已領券 100，大額也不退回一般 1%
+  const wed = { ...thu, date: '2026-12-23' };
+  const wedUnclaimed = uni(wed);
+  assert.equal(wedUnclaimed.reward, 0);
+  assert.equal(wedUnclaimed.claimOptions.length, 1);
+  const claimed = withClaim('esun-unicard', 'coupon', q(wed));
+  assert.equal(E.rankCards(DATA, ['esun-unicard'], claimed).owned[0].reward, 100);
+  const claimedBig = withClaim('esun-unicard', 'coupon', q({ ...wed, amount: 20000 }));
+  assert.equal(E.rankCards(DATA, ['esun-unicard'], claimedBig).owned[0].reward, 100);
+  // 大全聯週三已領券同 100；OPEN錢包超商活動不誤殺
+  const daClaimed = withClaim('esun-unicard', 'coupon', q({ ...wed, keyword: '大全聯' }));
+  assert.equal(E.rankCards(DATA, ['esun-unicard'], daClaimed).owned[0].reward, 100);
+  assert.ok(uni({ keyword: '7-ELEVEN', category: '超商', payment: 'OPEN錢包', amount: 300, channel: 'store' }).reward > 0);
 });

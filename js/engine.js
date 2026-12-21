@@ -705,8 +705,20 @@
       return { ...fee, netReward: fee.fxFee ? -fee.fxFee : 0 };
     };
     // 特定回饋計畫排除時，仍先保留其他可獨立成立的活動。
-    const zeroNote = zeroRewardOf(card, query) ||
+    let zeroNote = zeroRewardOf(card, query) ||
       (!matches.length && zeroRewardOf({ zeroReward: card.excludedFallback }, query));
+    // 全額排除的是一般/指定回饋；獨立領券活動（如週三玉山日全聯固定贈點）另依其條款：
+    // 未確認領券時仍呈現確認選項、估 0；已領券時只計該活動，不得退回被排除的一般回饋。
+    let zeroExceptClaim = false;
+    if (zeroNote && !expired) {
+      const claimRules = matches.filter(r => r.claimRequired);
+      if (claimRules.length) {
+        if (claimRules.some(r => resolveOffer(r, query, context))) {
+          zeroNote = null;
+          zeroExceptClaim = true;
+        }
+      }
+    }
     if (zeroNote) {
       // 仍回傳結果（已登錄清單要看得到並說明原因），回饋 0、排名自然落底，不隱藏。
       return {
@@ -744,6 +756,7 @@
     // 舊趴數僅以 potentialRate 作參考顯示、不進排名。無存續規則時卡片仍顯示。
     const candidates = [];
     for (const rule of matches) {
+      if (zeroExceptClaim && !rule.claimRequired) continue;
       if (!expired || (rule.validUntil && refDate <= rule.validUntil)) {
         const resolved = resolveOffer(rule, query, context);
         if (resolved) candidates.push({ rule: resolved, addonRemoved: false, current: true });
