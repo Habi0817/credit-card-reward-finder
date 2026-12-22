@@ -1564,3 +1564,22 @@ test('UniCard 全聯全電商/PX GO 與非週三門市全支付一般回饋歸�
   assert.equal(E.rankCards(DATA, ['esun-unicard'], daClaimed).owned[0].reward, 100);
   assert.ok(uni({ keyword: '7-ELEVEN', category: '超商', payment: 'OPEN錢包', amount: 300, channel: 'store' }).reward > 0);
 });
+
+test('CUBE 玩數位票券儲值、樂饗購店中櫃排除與台塑購物網', () => {
+  const q = (keyword, category, channel, payment = '實體刷卡') => E.rankCards(DATA, ['cathay-cube'],
+    { keyword, category, payment, amount: 1000, country: 'TW', currency: 'TWD', date: '2027-01-04', channel }).owned[0];
+  assert.equal(q('PChome 電子票券', '網購', 'online').reward, 3);
+  assert.equal(q('PChome 儲值', '網購', 'online').reward, 3);
+  assert.equal(q('蝦皮電子票券', '網購', 'online').reward, 3);
+  assert.equal(q('momo儲值金', '網購', 'online').reward, 3);
+  assert.equal(q('PChome', '網購', 'online').reward, 33);
+  assert.equal(q('台北101 Apple Store', '百貨', 'store').reward, 3);
+  assert.equal(q('統一時代台北店 DREAM PLAZA', '百貨', 'store').reward, 3);
+  assert.equal(q('新光三越 UNIQLO', '百貨', 'store').reward, 3);
+  assert.equal(q('台北101', '百貨', 'store').reward, 33);
+  assert.equal(q('統一時代百貨', '百貨', 'store').reward, 33);
+  assert.equal(q('台塑購物網', '網購', 'online').reward, 20);
+  assert.equal(q('台塑購物網', '網購', 'online', 'LINE Pay').reward, 3);
+  assert.equal(q('台塑購物網儲值', '網購', 'online').reward, 3);
+  assert.equal(q('台塑石油', '加油', 'store').reward, 20);
+});
