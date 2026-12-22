@@ -1583,3 +1583,18 @@ test('CUBE 玩數位票券儲值、樂饗購店中櫃排除與台塑購物網', 
   assert.equal(q('台塑購物網儲值', '網購', 'online').reward, 3);
   assert.equal(q('台塑石油', '加油', 'store').reward, 20);
 });
+
+test('路由切換關閉彈出選單與抽屜（靜態檢查）', async () => {
+  const { readFileSync } = await import('node:fs');
+  const app = readFileSync(new URL('../js/app.js', import.meta.url), 'utf8');
+  // route() 開頭先關國家選單（不還焦點）與抽屜，再渲染新頁
+  const routeBody = app.slice(app.indexOf('function route()'));
+  assert.match(routeBody, /closeSheet\(false\);\s*\n\s*if \(drawer\.classList\.contains\('open'\)\) setDrawer\(false, false\);/);
+  assert.ok(routeBody.indexOf('closeSheet(false)') < routeBody.indexOf('handleImportHash'),
+    '關彈出層須在路由渲染之前');
+  // hashchange 綁 route，上一頁／前進／點連結切頁都涵蓋
+  assert.match(app, /window\.addEventListener\('hashchange', route\)/);
+  // 抽屜關閉可略過還焦點，既有 Esc／點按還焦點行為保留
+  assert.match(app, /function setDrawer\(open, restoreFocus = true\)/);
+  assert.match(app, /restoreFocus && drawer\.contains\(document\.activeElement\)\) menuBtn\.focus\(\)/);
+});

@@ -207,7 +207,7 @@
     document.body.classList.toggle('no-scroll',
       (drawer.classList.contains('open') && !desktopMq.matches) || !!document.getElementById('sheetWrap'));
   }
-  function setDrawer(open) {
+  function setDrawer(open, restoreFocus = true) {
     const wasOpen = drawer.classList.contains('open');
     drawer.classList.toggle('open', open);
     drawer.setAttribute('aria-hidden', String(!open && !desktopMq.matches));
@@ -216,7 +216,7 @@
     syncScrollLock();
     if (desktopMq.matches) return; // 桌機抽屜為常駐側欄，不搬動焦點
     if (open && !wasOpen) { const f = focusablesIn(drawer); if (f.length) f[0].focus(); }
-    else if (!open && wasOpen && drawer.contains(document.activeElement)) menuBtn.focus();
+    else if (!open && wasOpen && restoreFocus && drawer.contains(document.activeElement)) menuBtn.focus();
   }
   if (desktopMq.addEventListener) desktopMq.addEventListener('change', () => setDrawer(false));
   else if (desktopMq.addListener) desktopMq.addListener(() => setDrawer(false));
@@ -1426,6 +1426,10 @@
     return true;
   }
   function route() {
+    // 路由切換（上一頁／前進／點連結）先關所有彈出層，避免選單殘留在新頁面上；
+    // 觸發按鈕可能已隨舊頁消失，不還焦點。closeSheet 為函式宣告、已提升可用。
+    closeSheet(false);
+    if (drawer.classList.contains('open')) setDrawer(false, false);
     const raw = (location.hash || '#home').slice(1);
     if (handleImportHash(raw)) return;
     const [pathPart, queryPart] = raw.split('?');
