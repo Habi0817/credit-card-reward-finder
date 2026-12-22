@@ -112,7 +112,7 @@ test('T05 2027 兩個方案明載限定付款清單，不能以第三方掃碼�
   for (const kw of ['全家','7-ELEVEN','LOPIA']) {
     const cat = kw === 'LOPIA' ? '超市量販' : '超商';
     for (const payment of ['台新Pay','王品瘋Pay','街口支付'])
-      assert.equal(check('cathay-cube',cat,kw,{...q,payment}).reward,3);
+      assert.equal(check('cathay-cube',cat,kw,{...q,payment}).reward, payment === '台新Pay' ? 0 : 3);
     assert.equal(check('cathay-cube',cat,kw,{...q,payment:'Garmin Pay'}).reward,20);
   }
   assert.match(check('cathay-cube','超商','',q).designatedHint,/2%.*未計入/);

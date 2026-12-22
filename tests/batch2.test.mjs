@@ -87,7 +87,7 @@ for (const fields of [{ category:'交通' }, { ...shop, keyword:'未列名網店
     assert.equal(r.conditionalEstimate, true);
     assert.equal(r.bestEligible, false);
     assert.match(r.prerequisite.failText, /自動扣繳|自扣/);
-    checkHint(r, 4.5);
+    checkHint(r, 3);
   });
 }
 test('T03 組合分析只持 UniCard 逐一覆核 15 類，無店名不得假設命中百大', () => {
@@ -98,8 +98,8 @@ test('T03 組合分析只持 UniCard 逐一覆核 15 類，無店名不得假設
     if (row.best) assert.ok(!['UP選','任意選','簡單選'].includes(row.best.rule.plan), row.category);
   }
   const transport = coverage.find(row => row.category === '交通');
-  assert.equal(transport.best.reward, 10);
-  assert.equal(transport.gap, true);
+  assert.equal(transport.best.reward, 30);
+  assert.equal(transport.gap, false);
 });
 test('T03 賴點指定店樣本有名額且偶數日才有 7%，正式資料不得沿用測試名單', () => {
   const keyword = '樣本餐館';
@@ -148,7 +148,7 @@ test('T04 同筆享鴨僅測試資料有指定樣本。正式資料只計一般�
   const yes = confirmed(uni, q, 'coupon', data);
   assert.equal(result(uni, yes, data).reward, 375);
   assert.equal(result(uni, yes).reward, 200);
-  assert.equal(result(uni, { ...yes, payment:'LINE Pay' }).reward, 50);
+  assert.equal(result(uni, { ...yes, payment:'LINE Pay' }).reward, 150);
 });
 
 for (const [keyword, category, payment, reward] of [

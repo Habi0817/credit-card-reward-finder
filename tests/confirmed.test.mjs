@@ -95,7 +95,7 @@ test('L439–450 UniCard 與 Richart 已領券後仍顯示適用條件', () => {
   assert.ok(dining.coupon);
   assert.match(dining.conditionsText, /領券/);
   assert.ok(!dining.otherOffers.some(o => o.name === '國內餐飲領券加碼'));
-  assert.ok(dining.capRows.some(row => row.label === '領券加碼上限' && row.text === 'NT$300'));
+  assert.ok(dining.capRows.some(row => row.label === '每戶每月領券加碼上限' && row.text === '300 點（恰達上限）'));
   const r = confirmed(rich, { ...line, amount: 10000 });
   assert.equal(r.rate, 3.8);
   assert.equal(r.difficulty, '需領券');
@@ -147,7 +147,7 @@ for (const [amount, base, total, effective, capped] of [
     if (amount === 9999) assert.equal(r.conditionalCouponReward, 300);
     else assert.equal(r.couponFixed, true);
     if (amount === 20000) {
-      assert.ok(r.capRows.some(row => row.label === '每月加碼上限' && row.text.startsWith('NT$300')));
+      assert.ok(r.capRows.some(row => row.label === '每帳單週期加碼上限' && row.text.startsWith('300 點')));
       assert.ok(r.capRows.some(row => row.label === '基本回饋' && row.text.startsWith('0.5%（無上限')));
       assert.ok(r.capRows.some(row => row.label === '領券現折' && row.text === 'NT$300（單筆固定金額，非百分比）'));
     }

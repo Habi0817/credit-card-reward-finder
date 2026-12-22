@@ -150,6 +150,7 @@
   function hits(kw, names, positive = false) {
     return !!kw && !!names?.some(name => {
       const key = norm(name);
+      if (key === '分期') return kw.replace(/(?:非|不|未)分期/g, '').includes('分期');
       if (key.length === 1) return kw === key;
       if (key === 'uber' && kw.includes('ubereats')) return false;
       if (positive && ['非','不是','不適用'].some(prefix => kw.includes(prefix + key))) return false;
@@ -187,10 +188,11 @@
       if (!merchantHit && !payHit) return false;
     } else {
       if (!payHit) return false;
-      const paymentRuleHit = cats.includes('行動支付') && isMobilePayment(q.payment);
+      const paymentRuleHit = (cats.includes('行動支付') && isMobilePayment(q.payment)) ||
+        (rule.paymentCategory && q.category === '行動支付');
       if (!(cats.includes('*') || cats.includes(q.category) || merchantHit || paymentRuleHit)) return false;
     }
-    if (hits(kw, rule.excludeMerchants)) return false;
+    if (hits(kw, rule.excludeMerchants) || (!overseas && hits(kw, rule.excludeDomesticMerchants))) return false;
     const paymentStores = rule.paymentMerchants?.[q.payment];
     if (paymentStores && !hits(kw, paymentStores, true)) return false;
     if (overseas && rule.foreignMerchants && !hits(kw, rule.foreignMerchants, true)) return false;
@@ -303,7 +305,7 @@
     if (status === 'exhausted' || status === 'used') return 'exhausted';
     if (status && status !== 'available') return 'conditional';
     // 累積門檻未知：單筆金額本身達門檻（含本筆達標）才計入，否則條件式顯示
-    if (cp.thresholdAmount && (query.amount || 0) < cp.thresholdAmount) return 'conditional';
+    if (cp.thresholdAmount && (cp.cumulative ? accumulated(query, cp, cp.name) : query.amount || 0) < cp.thresholdAmount) return 'conditional';
     if (cp.conditionalAlways) return 'conditional';
     return claimChoice(rule, query, 'coupon').checked === true ? 'active' : 'conditional';
   }
@@ -312,52 +314,70 @@
   // 非券的條件式加碼（如蝦皮卡帳單累積達標後加1%）：同樣不計入預估，僅顯示潛在回饋。
   function upsideCounted(rule, q) {
     const up = rule && rule.conditionalUpside;
-    return !!(up && up.thresholdAmount && ((q && q.amount) || 0) >= up.thresholdAmount);
+    return !!(up && up.thresholdAmount && accumulated(q || {}, up, up.label) >= up.thresholdAmount);
   }
 
   // 上限分列：每月（或 capPeriod 每期/每季/每週/每波）／每年／單筆／領券加碼分開標示。
   // cap 為 null 時，只有 capUnlimited:true（已查證）才顯示「無上限」，否則顯示「未確認」，
   // 不得預設無上限（避免與 conditions 內的年度/加碼上限互相矛盾）。
   function fmtMoney(n) { return 'NT$' + Number(n || 0).toLocaleString('zh-Hant-TW'); }
+  function capValue(n, unit) {
+    return !unit || unit === '元' ? fmtMoney(n) : Number(n).toLocaleString('zh-TW') + ' ' + unit;
+  }
+  function capStatus(part) {
+    if (!part) return '';
+    const text = { below: '未達', at: '恰達上限', over: '超過上限', exhausted: '額度已用完' }[part.state];
+    if (!text) return '';
+    const balance = part.used != null ? '，本筆前可用 ' + capValue(part.remaining, part.unit) : '';
+    return '（' + text + balance + '）';
+  }
   function capInfo(rule, opts) {
-    const r = rule || {};
-    const o = opts || {};
-    const rows = [];
+    const r = rule || {}, o = opts || {}, rows = [];
+    const parts = o.parts || [];
+    const main = parts.find(p => p.kind !== 'base');
     const period = r.capPeriod || '每月';
+    function add(key, label, limit, unit, part, prefix = '') {
+      const fallback = !o.parts && !r.capIsAddon && o.rawReward > limit
+        ? (key === 'yearly' ? '（本次金額已達每年上限）' : '（本次金額已達上限）') : '';
+      rows.push({ key, label, state: 'capped', text: prefix + capValue(limit, unit) + (capStatus(part) || fallback) });
+    }
     const label = period + (r.capIsAddon ? '加碼' : '') + '上限';
-    if (r.cap != null) {
-      rows.push({ key: 'period', label, state: 'capped',
-        text: fmtMoney(r.cap) + (o.rawReward != null && o.rawReward > r.cap ? '（本次金額已達上限）' : '') });
-    } else if (r.capUnlimited) {
-      rows.push({ key: 'period', label, state: 'unlimited', text: '無上限' });
+    const limit = r.addonCap ?? r.cap;
+    if (r.spendCap != null) {
+      add('period', period + '加速消費上限', r.spendCap, '元', o.spend);
+    } else if (limit != null) {
+      add('period', label, limit, r.capUnit, main);
     } else {
-      rows.push({ key: 'period', label, state: 'unknown', text: '未確認' });
+      rows.push({ key: 'period', label, state: r.capUnlimited ? 'unlimited' : 'unknown',
+        text: r.capUnlimited ? '無上限' : '未確認' });
+    }
+    if (r.extraAddon) {
+      const x = r.extraAddon;
+      add('extra', x.period + x.label + '上限', x.cap, x.unit, parts.find(p => p.label === x.label));
+    }
+    if (r.sharedCap) {
+      const x = r.sharedCap;
+      add('shared', x.period + x.label + '上限', x.cap, r.capUnit, main?.shared);
     }
     if (r.capYearly != null) {
-      const unit = r.capYearlyUnit || '元';
-      rows.push({ key: 'yearly', label: '每年上限', state: 'capped',
-        text: (r.capYearlyNote ? r.capYearlyNote + ' ' : '') +
-          Number(r.capYearly).toLocaleString('zh-Hant-TW') + ' ' + unit +
-          (o.rawReward != null && o.rawReward > r.capYearly ? '（本次金額已達每年上限）' : '') });
+      const prefix = [r.capYearlyNote, r.annualBaseRate != null ? '每帳單年度' : ''].filter(Boolean).join(' ');
+      add('yearly', '每年上限', r.capYearly, r.capYearlyUnit || '元', parts.find(p => p.limit === r.capYearly),
+        prefix ? prefix + ' ' : '');
     }
-    if (r.capPerTxn != null) {
-      rows.push({ key: 'perTxn', label: '單筆上限', state: 'capped',
-        text: fmtMoney(r.capPerTxn) + (o.rawReward != null && o.rawReward > r.capPerTxn ? '（本次金額已達上限）' : '') });
-    }
+    if (r.capPerTxn != null) add('perTxn', '單筆上限', r.capPerTxn, r.capUnit, main?.txn);
     if (r.baseRate != null && r.addonRate != null) {
-      // 基本回饋是否無上限只在查證標示 baseUnlimited 時才宣稱，其餘只說明分段與加碼上限
-      rows.push({ key: 'base', label: '基本回饋', state: r.baseUnlimited ? 'unlimited' : 'capped',
-        text: r.baseRate + '%（' + (r.baseUnlimited ? '無上限，' : '') + '加碼 ' + r.addonRate + '% 另依上方上限）' });
+      rows.push({ key: 'base', label: '基本回饋', state: r.baseUnlimited ? 'unlimited' : 'unknown',
+        text: r.baseRate + '%（' + (r.baseUnlimited ? '無上限' : '上限未確認') +
+          '，' + (r.addonLabel || '加碼') + ' ' + r.addonRate + '% 另計）' });
     }
-    if (o.coupon) {
-      if (o.coupon.fixedReward != null) {
-        // 固定金額現折不是百分比：標固定金額，不得換算成加碼趴數顯示
-        rows.push({ key: 'coupon', label: '領券現折', state: 'capped',
-          text: fmtMoney(o.coupon.fixedReward) + '（單筆固定金額，非百分比）' });
-      } else {
-        rows.push({ key: 'coupon', label: '領券加碼上限', state: o.coupon.cap != null ? 'capped' : 'unknown',
-          text: o.coupon.cap != null ? fmtMoney(o.coupon.cap) : '未確認' });
-      }
+    const cp = o.coupon;
+    if (cp?.fixedReward != null) {
+      rows.push({ key: 'coupon', label: '領券現折', state: 'capped',
+        text: fmtMoney(cp.fixedReward) + '（單筆固定金額，非百分比）' });
+    } else if (cp) {
+      const label = (cp.capPeriod || '') + '領券加碼上限';
+      if (cp.cap != null) add('coupon', label, cp.cap, cp.capUnit, parts.find(p => p.kind === 'coupon'));
+      else rows.push({ key: 'coupon', label, state: 'unknown', text: '未確認' });
     }
     return rows;
   }
@@ -381,7 +401,7 @@
       out.push({ name: cp.name || 'App優惠券',
         boost: cp.fixedReward != null ? null : cp.boost,
         fixedReward: cp.fixedReward != null ? cp.fixedReward : null,
-        cap: cp.cap != null ? cp.cap : null,
+        cap: cp.cap ?? null, unit: cp.capUnit, period: cp.capPeriod,
         categories: cp.categories || null, claim: cp.claim || '', validity: cp.validity || '',
         note: cp.note || '', plan: rule.plan || '',
         status: cp.status === 'used' ? 'exhausted' : (cp.status || 'available'), statusNote: cp.statusNote || '',
@@ -409,60 +429,166 @@
   function roundReward(value, mode) {
     return mode === 'floor' ? Math.floor(value + 1e-9) : Math.round(value + 1e-9);
   }
-  // 直接估值亦需檢查領券、登錄和入帳。整卡已完成資格判斷後直接交給計算函式。
+  // 一次選案共用欄位定義，試算不寫回 usage，不會因比較候選方案而重複扣額。
+  function usageField(q, kind, id, label, limit, period, unit, maxValid = limit) {
+    const key = [q.claimCardId, kind, id, period, unit].join(':');
+    const input = q.usage?.[key];
+    const valid = Number.isSafeInteger(input) && input >= 0 && (kind === 'spent' || input <= maxValid);
+    const field = { key, kind, label, limit, period, unit, value: valid ? input : null };
+    q.fields?.set(key, field);
+    return field;
+  }
+
+  function accumulated(q, offer, label) {
+    const field = usageField(q, 'spent', offer.capKey || label, label, offer.thresholdAmount,
+      offer.capPeriod || '每月', '元');
+    return Number(q.amount || 0) + (field.value || 0);
+  }
+
+  // 每個限制與未捨入分項比較。remaining 是本筆前可用量，used 為 null 表示未填。
+  function constrain(q, raw, spec) {
+    const { cap: limit, period, unit, id, label, txn } = spec;
+    const field = txn ? null : usageField(q, 'used', id, label, limit, period, unit, spec.maxValid);
+    const used = field?.value ?? null;
+    // 撤回較高帳單上限後，同一活動已取得的回饋可能比暫估上限高。
+    const remaining = Math.max(0, limit - (used || 0));
+    const state = remaining === 0 ? 'exhausted' :
+      raw > remaining ? 'over' : raw === remaining ? 'at' : 'below';
+    return { key: field?.key, label, limit, period, unit, used, remaining, state };
+  }
+
+  function rewardPart(q, kind, label, rate, raw, spec) {
+    const unit = spec.unit || '元';
+    const ceiling = spec.cap == null ? null : constrain(q, raw, { ...spec, label, unit });
+    const txn = spec.perTxn == null ? null : constrain(q, raw,
+      { cap: spec.perTxn, period: '單筆', txn: true, label, unit });
+    const shared = spec.shared ? constrain(q, raw, { ...spec.shared, id: spec.shared.key, unit }) : null;
+    const allowed = Math.min(raw, ceiling?.remaining ?? Infinity, txn?.remaining ?? Infinity, shared?.remaining ?? Infinity);
+    // 固定贈點或折抵不能依剩餘額度拆成零頭。
+    const credited = rate == null && allowed < raw ? 0 : allowed;
+    return {
+      kind, label, rate, raw, unit, amount: roundReward(credited, spec.rounding), credited,
+      limit: null, period: '', used: null, remaining: null, state: spec.unlimited ? 'unlimited' : 'unknown',
+      ...ceiling, txn, shared, capped: raw > allowed
+    };
+  }
+
   function estimate(rule, amount, q) {
-    const query = { ...q, amount, date: q?.date || todayISO() };
-    const resolved = resolveOffer(rule, query, { options: new Map(), notes: new Set() });
-    return calculateReward(resolved || { rate: 0 }, amount, query);
+    const query = { ...q, amount, date: q?.date || todayISO(), fields: new Map() };
+    const context = { options: new Map(), notes: new Set() };
+    const active = (!rule.validFrom || query.date >= rule.validFrom) && (!rule.validUntil || query.date <= rule.validUntil);
+    const resolved = active && resolveOffer(rule, query, context);
+    const est = calculateReward(resolved || { rate: 0 }, amount, query);
+    return { ...est, pendingNotes: [...context.notes, ...est.pendingNotes], usageFields: [...query.fields.values()] };
   }
 
   function calculateReward(rule, amount, q) {
     const amt = amount || 0;
-    const raw = rule.fixedReward != null ? rule.fixedReward : amt * (rule.rate || 0) / 100;
-    let baseReward, cappedFlag;
-    if (rule.baseRate != null && rule.addonRate != null) {
-      // 基本回饋與加碼分段：上限只套加碼部分（如 DAWAY 基本0.5%無上限＋加碼1.5%上限300點、
-      // foodpanda 基本1%無上限＋加碼4%每月上限200），不得把總回饋封頂在加碼上限。
-      // roundTotal:true 時依合計金額四捨五入一次（如 foodpanda 條款「四捨五入至整數」：
-      // NT$288×5%=14.4→14，分段各捨會變 3+12=15）；未標示者維持分段捨入（DAWAY 既有驗證數字）。
-      const addonCap = rule.addonCap != null ? rule.addonCap : rule.cap;
-      const addonRaw = amt * rule.addonRate / 100;
-      const addonAmt = addonCap == null ? addonRaw : Math.min(addonRaw, addonCap);
-      baseReward = rule.roundTotal
-        ? roundReward(amt * rule.baseRate / 100 + addonAmt, rule.rounding)
-        : roundReward(amt * rule.baseRate / 100, rule.rounding) + roundReward(addonAmt, rule.rounding);
-      cappedFlag = addonCap != null && addonRaw > addonCap;
+    // 站內費率最多三位小數。消除 3.3% 等的浮點尾差，不先捨入成整數。
+    const pct = rate => Math.round(amt * (rate || 0) * 1000) / 100000;
+    const raw = rule.fixedReward ?? pct(rule.rate);
+    const parts = [], pendingNotes = [];
+    const up = rule.conditionalUpside;
+    const attained = up && upsideCounted(rule, q);
+    let upsideReward = 0, conditionalUpsideReward = 0, withheld = false;
+    const { rounding, capUnit: unit, capPeriod: period = '每月' } = rule;
+    const group = rule.capByCategory ? [rule.plan, q.category].join('/') : rule.capKey || rule.plan;
+    const main = { id: group, period, unit, rounding, maxValid: rule.maxValid, perTxn: rule.capPerTxn, shared: rule.sharedCap };
+    let spend = null;
+    if (rule.spendCap != null) {
+      // 限制的是加速消費額，不能把整筆哩程等值封在近似的回饋金額。
+      const label = '加速器特店消費';
+      const field = usageField(q, 'spent', group, label, rule.spendCap, period, '元');
+      field.spendLimit = true;
+      const remaining = Math.max(0, rule.spendCap - (field.value || 0));
+      const qualified = Math.min(amt, remaining);
+      spend = { remaining, used: field.value, unit: '元', state: remaining === 0 ? 'exhausted' :
+        amt > remaining ? 'over' : amt === remaining ? 'at' : 'below' };
+      if (qualified) parts.push(rewardPart(q, 'reward', '加速消費等值', rule.rate,
+        Math.min(rule.cap, qualified * rule.rate / 100), { rounding }));
+      if (amt > qualified) parts.push(rewardPart(q, 'reward', '一般消費等值', rule.overRate,
+        (amt - qualified) * rule.overRate / 100, { rounding }));
+    } else if (rule.annualBaseRate != null && rule.capYearly != null) {
+      // 年限只約束銀行加碼。若達標後的歸屬影響本筆，保留已知基本、平台和原銀行段。
+      const basic = rule.annualBaseRate, platform = rule.platformRate;
+      const bank = rule.rate - basic - platform;
+      const year = { id: group, unit: rule.capYearlyUnit, cap: rule.capYearly, period: '每帳單年度', rounding };
+      const original = rewardPart(q, 'addon', rule.capYearlyNote, bank, pct(bank), year);
+      const boosted = rule.yearlyAddonRate ?? (bank + (up?.boost || 0));
+      withheld = attained && rule.yearlyAddonRate == null && pct(boosted) > original.remaining;
+      if (withheld) pendingNotes.push('達標加碼的年上限歸屬待確認，額外 ' + up.boost + '% 未計入');
+      const annual = attained && !withheld
+        ? rewardPart(q, 'addon', rule.capYearlyNote, boosted, pct(boosted), year) : original;
+      const base = rewardPart(q, 'base', '基本回饋', basic, pct(basic), { unit, rounding });
+      const store = rewardPart(q, 'reward', '平台回饋', platform, pct(platform), { unit, rounding });
+      // 保持原本按合計捨入，分項採累加差額，不因四捨五入多發一點。
+      const independent = roundReward(base.raw + store.raw, rounding);
+      store.amount = independent - base.amount;
+      const bankTotal = part => roundReward(base.raw + store.raw + part.credited, rounding) - independent;
+      annual.amount = bankTotal(annual);
+      upsideReward = annual.amount - bankTotal(original);
+      parts.push(base, store, annual);
+    } else if (rule.baseRate != null && rule.addonRate != null) {
+      const base = rewardPart(q, 'base', '基本回饋', rule.baseRate, pct(rule.baseRate),
+        { unit: rule.baseUnit || unit, rounding, unlimited: rule.baseUnlimited });
+      const label = rule.addonLabel || (rule.capByCategory ? q.category + '加碼' : rule.plan || '加碼');
+      const addon = rewardPart(q, 'addon', label, rule.addonRate, pct(rule.addonRate),
+        { ...main, cap: rule.addonCap ?? rule.cap });
+      if (rule.roundTotal) addon.amount = roundReward(base.raw + addon.credited, rounding) - base.amount;
+      parts.push(base, addon);
+      const extra = rule.extraAddon;
+      if (extra) parts.push(rewardPart(q, 'addon', extra.label, extra.rate, pct(extra.rate),
+        { ...extra, id: extra.key, rounding: extra.rounding || rounding }));
     } else {
-      const capped = rule.cap == null ? raw : Math.min(raw, rule.cap);
-      baseReward = roundReward(capped, rule.rounding);
-      cappedFlag = rule.cap != null && raw > rule.cap;
+      const fixed = rule.fixedReward != null;
+      const part = rewardPart(q, fixed ? 'fixed' : 'reward', rule.capLabel || rule.plan || '回饋',
+        fixed ? null : rule.rate, raw, { ...main, cap: rule.cap, unlimited: rule.capUnlimited });
+      if (rule.splitPending && part.capped) {
+        pendingNotes.push(rule.plan + '的基本與加碼上限分配待確認，此方案未計入');
+        withheld = true;
+      } else {
+        if (rule.splitPending) {
+          pendingNotes.push(rule.plan + '基本與加碼拆分待確認，依原方案條件估算');
+          part.state = 'unknown';
+        }
+        if (part.used > part.limit)
+          pendingNotes.push('已取得回饋超過暫估上限，先按剩餘 0 試算，請確認結帳期');
+        if (fixed && part.capped) pendingNotes.push('剩餘額度不足固定贈點，本次未計入');
+        parts.push(part);
+      }
     }
+    if (up?.boost > 0 && rule.annualBaseRate == null && attained) {
+      const bonus = rewardPart(q, 'upside', up.label, up.boost, pct(up.boost),
+        { id: up.label, unit, cap: up.cap, period: up.capPeriod || period, rounding });
+      parts.push(bonus);
+      upsideReward = bonus.amount;
+    }
+    if (up && !attained) conditionalUpsideReward = roundReward(Math.min(pct(up.boost), up.cap ?? Infinity), rounding);
+    const baseReward = parts.reduce((sum, p) => sum + p.amount, 0) - upsideReward;
     let couponReward = 0, couponCapped = false, conditionalCouponReward = 0, exhaustedCouponReward = 0;
     const state = couponStateOf(rule, q);
     if (state !== 'inactive') {
       const cp = rule.coupon;
-      const cpRaw = cp.fixedReward != null ? cp.fixedReward : amt * cp.boost / 100;
-      const cpCappedAmt = cp.cap == null ? cpRaw : Math.min(cpRaw, cp.cap);
-      const cpReward = roundReward(cpCappedAmt, cp.rounding || rule.rounding);
-      couponCapped = cp.cap != null && cpRaw > cp.cap;
-      // 只有 active 計入 reward（與排名）；conditional/exhausted 僅供顯示說明
-      if (state === 'active') couponReward = cpReward;
-      else if (state === 'exhausted') exhaustedCouponReward = cpReward;
-      else conditionalCouponReward = cpReward;
-    }
-    let upsideReward = 0, conditionalUpsideReward = 0;
-    const up = rule.conditionalUpside;
-    if (up && up.boost > 0) {
-      const upRaw = amt * up.boost / 100;
-      const upAmt = roundReward(up.cap == null ? upRaw : Math.min(upRaw, up.cap), rule.rounding);
-      if (upsideCounted(rule, q)) upsideReward = upAmt; else conditionalUpsideReward = upAmt;
+      const cpRaw = cp.fixedReward ?? pct(cp.boost);
+      if (state === 'active') {
+        const coupon = rewardPart(q, 'coupon', cp.name, cp.fixedReward != null ? null : cp.boost, cpRaw,
+          { id: cp.id || cp.name, unit: cp.capUnit, cap: cp.fixedReward == null ? cp.cap : null, period: cp.capPeriod || '活動期間',
+            perTxn: cp.fixedReward != null ? cp.cap : cp.capPerTxn, rounding: cp.rounding || rounding });
+        parts.push(coupon);
+        couponReward = coupon.amount;
+        couponCapped = coupon.capped;
+      } else {
+        const potential = roundReward(Math.min(cpRaw, cp.cap ?? Infinity), cp.rounding || rounding);
+        if (state === 'exhausted') exhaustedCouponReward = potential;
+        else conditionalCouponReward = potential;
+      }
     }
     return {
-      raw: Math.round(raw), baseReward,
+      raw: Math.round(raw), baseReward, parts, pendingNotes, withheld,
+      spend, usageAssumed: !!(spend && spend.used == null) || parts.some(p => (p.limit != null && p.used == null) || (p.shared && p.shared.used == null)),
       couponReward, couponCapped, conditionalCouponReward, exhaustedCouponReward,
-      upsideReward, conditionalUpsideReward,
-      reward: baseReward + couponReward + upsideReward,
-      capped: cappedFlag
+      upsideReward, conditionalUpsideReward, reward: baseReward + couponReward + upsideReward,
+      capped: !!(spend && amt > spend.remaining) || parts.some(p => p.capped)
     };
   }
 
@@ -522,6 +648,12 @@
 
   // 先審查活動資格，再比較方案。未取得的加碼不能靠難度、上限或潛在百分比贏得排序。
   // 選項屬於整張卡，否則低於首選的方案會永遠無法確認領券。
+  function validDate(date) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) return false;
+    const d = new Date(date + 'T00:00:00Z');
+    return Number.isFinite(+d) && d.toISOString().slice(0, 10) === date;
+  }
+
   function resolveOffer(rule, q, context) {
     const { options, notes } = context;
     if (q.resolvedChannel === 'online' && rule.onlineRate != null) {
@@ -554,11 +686,20 @@
         eligible = false;
       } else {
         const confirmed = choice('activity');
-        if (confirmed !== true) {
+        if (a.fallbackCap != null && confirmed !== true) {
+          notes.add('結帳期未確認，先按每期 ' + capValue(a.fallbackCap, rule.capUnit) + ' 上限估算，較高額度未計入');
+          rule = { ...rule, maxValid: rule.cap, cap: a.fallbackCap };
+        } else if (confirmed !== true) {
           notes.add(a.label + '（未確認），加碼未計入');
           eligible = false;
         }
-        if (a.thresholdAmount && (q.amount || 0) < a.thresholdAmount) {
+        const total = a.thresholdAmount && accumulated(q, a, rule.plan);
+        if (a.thresholdAmount && total < a.thresholdAmount) {
+          if (eligible && a.lowerTier && total >= a.lowerTier.thresholdAmount) {
+            notes.add('已達較低級距，依 ' + a.lowerTier.rate + '% 條件估算，此級距上限未確認');
+            return { ...rule, rate: a.lowerTier.rate, addonRate: a.lowerTier.addonRate,
+              cap: null, addonCap: null, conditions: '已登錄且當月累積消費滿 10,000 元、未滿 30,000 元，最高 1.8%，加碼上限未確認' };
+          }
           notes.add('累積滿 ' + a.thresholdAmount.toLocaleString('zh-TW') + ' 元尚待確認，加碼未計入');
           eligible = false;
         }
@@ -566,7 +707,10 @@
     }
     if (rule.postingUntil && (!rule.postingFrom || q.date >= rule.postingFrom)) {
       context.postingUntil = rule.postingUntil;
-      if (!(q.postingDate >= q.date && q.postingDate <= rule.postingUntil)) {
+      if (!q.postingDate && rule.optionalPosting) {
+        context.postingConditional = true;
+        notes.add('入帳日待確認，須於 ' + rule.postingUntil + '（含）前入帳，暫按符合期限估算');
+      } else if (!validDate(q.postingDate) || q.postingDate < q.date || q.postingDate > rule.postingUntil) {
         notes.add((q.postingDate ? '入帳日不在有效期間' : '入帳日待確認') + '，須於 ' + rule.postingUntil + ' 前入帳，相關回饋未計入');
         eligible = false;
       }
@@ -576,6 +720,7 @@
       return { plan: rule.plan + '基本回饋', rate: a.fallbackRate, cap: null,
         conditions: '僅計入基本回饋', prerequisite: rule.prerequisite, ...a.fallback };
     }
+    if (rule.pendingBonus) notes.add(rule.pendingBonus);
     if (rule.fxFeeWaivedUntil && q.country !== 'TW' && q.date > rule.fxFeeWaivedUntil)
       notes.add('免海外手續費已到期，續辦待確認，已扣除手續費');
     if (rule.coupon) {
@@ -586,7 +731,9 @@
           notes.add(cp.name + '已到期，續辦待確認，未計入');
       } else if (couponApplicable(rule, q) && !cp.conditionalAlways &&
                  (!cp.status || cp.status === 'available')) {
-        choice('coupon');
+        const held = choice('coupon');
+        if (held && cp.cumulative && cp.cap != null)
+          usageField(q, 'used', cp.id || cp.name, cp.name, cp.cap, cp.capPeriod, cp.capUnit);
       }
     }
     return rule;
@@ -641,7 +788,7 @@
   // data 為選填（提供 verifiedAt / lastUpdated 後備值），舊呼叫 bestForCard(card, q) 仍可用。
   function bestForCard(card, q, data) {
     const refDate = /^\d{4}-\d{2}-\d{2}$/.test(q?.date || '') ? q.date : todayISO();
-    const query = { ...q, date: refDate, claimCardId: card.id };
+    const query = { ...q, date: refDate, claimCardId: card.id, fields: new Map() };
     if (!query.currency && query.country === 'TW') query.currency = 'TWD';
     query.resolvedChannel = channelOf(query);
     // 好市多交易型態：關鍵字含官網／線上視為官網；未明示門市／官網且未選型態時
@@ -658,7 +805,8 @@
     if (query.resolvedChannel === 'conflict')
       context.notes.add('交易型態與店名或類別不一致，請核對門市或網路消費。相關優惠未計入');
     const offerInfo = () => ({ claimOptions: [...context.options.values()], pendingNotes: [...context.notes],
-      postingUntil: context.postingUntil });
+      postingUntil: context.postingUntil, postingConditional: !!context.postingConditional,
+      usageFields: [...query.fields.values()] });
     // 基本回饋本身亦限期（card.baseValidUntil，須有條款證據）：到期且未確認續辦時
     // 基本回饋一併待確認、估 0、不計入預估與排名，不得沿用舊基本趴數（如 foodpanda 基本1%
     // 限2026/12/31前消費，2027/1/15僅為入帳期限）。
@@ -682,7 +830,7 @@
         capRows: [{ key: 'acceptance', label: '受理', state: 'capped', text: acceptance.short }],
         conditionsText: acceptance.message, noteText: stripCouponText(card.note),
         otherOffers: [], claimOptions: [], pendingNotes: [], postingUntil: null,
-        reward: 0, rawReward: 0, capped: false, expiry: card.benefitExpiry,
+        parts: [], usageFields: [], usageAssumed: false, reward: 0, rawReward: 0, capped: false, expiry: card.benefitExpiry,
         expired, expiredNote, baseExpired,
         difficulty: '無腦刷', difficultyLevel: 0, verifiedAt,
         fxFeeRate: 0, fxFeeEstimated: false, fxFee: 0, netReward: 0,
@@ -732,7 +880,7 @@
         capRows: [{ key: 'zero', label: '回饋', state: 'capped', text: '無回饋（不列入回饋計算）' }],
         conditionsText: zeroNote, noteText: stripCouponText(card.note),
         otherOffers: otherOffersOf(card, query),
-        reward: 0, rawReward: 0, capped: false, expiry: card.benefitExpiry,
+        parts: [], usageFields: [], usageAssumed: false, reward: 0, rawReward: 0, capped: false, expiry: card.benefitExpiry,
         expired, expiredNote, baseExpired,
         difficulty: '無腦刷', difficultyLevel: 0, verifiedAt,
         ...noRewardFees(), payment: query.payment || '',
@@ -769,6 +917,7 @@
         });
         delete surviving.baseRate; delete surviving.addonRate; delete surviving.addonCap;
         delete surviving.capYearly; delete surviving.capPerTxn;
+        delete surviving.extraAddon; delete surviving.sharedCap;
         candidates.push({ rule: surviving, addonRemoved: true });
       } else if (isBaseRule(rule)) {
         candidates.push({ rule: { ...rule, coupon: null, conditionalUpside: null }, addonRemoved: false });
@@ -795,7 +944,7 @@
         conditionsText: reason + (baseExpired && card.baseExpiryNote ? '；' + card.baseExpiryNote : ''),
         noteText: stripCouponText(card.note),
         otherOffers: otherOffersOf(card, query),
-        reward: 0, rawReward: 0, capped: false, expiry: card.benefitExpiry,
+        parts: [], usageFields: [], usageAssumed: false, reward: 0, rawReward: 0, capped: false, expiry: card.benefitExpiry,
         expired, expiredNote, baseExpired, bestEligible: false, ...offerInfo(),
         ...(channelUnknown ? { pendingNotes: [channelNote] } : {}),
         difficulty: '無腦刷', difficultyLevel: 0, verifiedAt,
@@ -806,12 +955,15 @@
     let best = null;
     for (const { rule, addonRemoved, current } of candidates) {
       const est = calculateReward(rule, query.amount, query);
+      for (const note of est.pendingNotes) context.notes.add(note);
+      const postingConditional = !!(rule.optionalPosting && !query.postingDate);
       const cpState = couponStateOf(rule, query);
       const cpOn = cpState === 'active';
       // 計入或條件式（有機會拿到）才算潛在加碼；已用完不得呈現為可領的潛在回饋
       const cpPotential = cpState === 'active' || cpState === 'conditional';
       const up = rule.conditionalUpside || null;
-      const upCounted = upsideCounted(rule, query);
+      const upCounted = !est.withheld && upsideCounted(rule, query);
+      const nominal = est.spend?.remaining === 0 ? rule.overRate : rule.rate;
       const fee = feeFor(card, rule, query);
       // 資格前提（綁定/自扣/等級）：資格未知時金額照列參與排名，但標示條件估算，
       // failText 須顯示在金額旁並寫入適用條件，不得只藏在卡片備註（如 foodpanda 基本1%
@@ -831,7 +983,7 @@
       const cpFixed = !!(rule.coupon && rule.coupon.fixedReward != null);
       const cpBoost = cpFixed ? 0 : ((rule.coupon && rule.coupon.boost) || 0);
       const cand = {
-        card, rule, rate: rule.rate + (cpOn ? cpBoost : 0) + (upCounted ? up.boost : 0), baseRate: rule.rate,
+        card, rule, rate: (est.withheld && !est.reward ? 0 : nominal) + (cpOn ? cpBoost : 0) + (upCounted ? up.boost : 0), baseRate: rule.rate,
         potentialRate: rule.rate + (cpPotential ? cpBoost : 0) + (up ? up.boost : 0),
         effectiveRate: (query.amount || 0) > 0
           ? Math.round(est.reward / query.amount * 10000) / 100 : 0,
@@ -844,15 +996,16 @@
         conditionalUpside: (up && !upCounted) ? up : null,
         conditionalUpsideReward: est.conditionalUpsideReward,
         cap: rule.cap, capUnlimited: !!rule.capUnlimited, capYearly: rule.capYearly != null ? rule.capYearly : null,
-        capRows: capInfo(rule, { rawReward: est.raw, coupon: cpPotential ? rule.coupon : null }),
+        parts: est.parts, usageAssumed: est.usageAssumed,
+        capRows: capInfo(rule, { parts: est.parts, spend: est.spend, coupon: cpPotential ? rule.coupon : null }),
         // 已用完：適用條件不再提領券（避免誤以為可領），但保留卡片提醒中的額滿公告與預估對齊
         // 權益到期且加碼已移除：條件文字後註明僅以基本回饋估算，避免舊加碼條款誤導
         // 資格前提 failText 置於適用條件最前（上方 conditionsText 已處理）
-        conditionsText,
+        conditionsText: [conditionsText, ...est.pendingNotes].filter(Boolean).join('。'),
         prerequisite: prereq,
         prerequisiteState: prereq ? (prereq.state || 'unknown') : null,
-        conditionalEstimate: !!prereq,
-        bestEligible: !!current && !prereq && !fee.fxFeeEstimated && est.reward > fee.fxFee,
+        conditionalEstimate: !!prereq || postingConditional || !!rule.splitPending || est.withheld,
+        bestEligible: !!current && !prereq && !postingConditional && !rule.splitPending && !est.withheld && !fee.fxFeeEstimated && est.reward > fee.fxFee,
         fixedReward: rule.fixedReward ?? null,
         noteText: cpState === 'inactive' ? stripCouponText(card.note) : (card.note || ''),
         otherOffers: otherOffersOf(card, query),
@@ -889,9 +1042,15 @@
       if (x.rule) return difficultyOf(x.rule).level;
       return 0;
     };
+    function capGroup(x) {
+      const r = x.rule || x;
+      if (x.capUnlimited || r.capUnlimited) return '0';
+      if (r.spendCap || r.splitPending || r.extraAddon || r.sharedCap || x.capYearly != null || r.capPerTxn || x.coupon?.cap != null) return '2';
+      if (x.cap == null) return '3';
+      return ['1', r.capPeriod || '每月', r.capUnit || '元'].join('/');
+    }
     const val = (x) => {
       if (sortKey === 'rate') return rate(x);
-      if (sortKey === 'cap') return x.cap != null ? x.cap : (x.capUnlimited || (x.rule && x.rule.capUnlimited) ? Number.POSITIVE_INFINITY : 0); // 未確認不當無上限
       if (sortKey === 'expiry') return x.expiry ? new Date(x.expiry).getTime() : 0;
       return net(x); // 'reward' 與預設
     };
@@ -902,6 +1061,12 @@
       if (unavailable) return unavailable;
       if (sortKey === 'easy') {
         return diffLevel(a) - diffLevel(b) || net(b) - net(a) || rate(b) - rate(a);
+      }
+      if (sortKey === 'cap') {
+        const left = capGroup(a), right = capGroup(b);
+        if (left !== right) return left < right ? -1 : 1;
+        if (left.startsWith('1/') && a.cap !== b.cap) return (a.cap - b.cap) * mul;
+        return net(b) - net(a);
       }
       const d = (val(a) - val(b)) * mul;
       if (d !== 0) return d;

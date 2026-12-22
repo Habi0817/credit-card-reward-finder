@@ -447,6 +447,26 @@ input:focus,select:focus,textarea:focus{border-color:var(--brand);outline:none;b
 .claim-actions button:focus-visible{outline-color:var(--brand-ink)}
 .claim-actions button:hover{border-color:var(--brand-ink)}
 .claim-updated .card-item{animation:none}
+/* 各段列原單位，估值與上限說明保持分開。 */
+.reward-breakdown{display:grid;gap:3px;margin:12px 0 0;color:var(--ink-2);font-weight:700;font-size:.94rem;overflow-wrap:anywhere}
+.reward-breakdown>div{display:flex;justify-content:space-between;gap:0 12px;align-items:baseline;flex-wrap:wrap}
+.reward-breakdown dd{margin:0 0 0 auto;font-weight:900;font-variant-numeric:tabular-nums}
+.usage-note,.usage-editor p,.usage-editor small{margin:4px 0 0;display:block;color:var(--muted);font-size:.9rem;font-weight:600;line-height:1.5}
+.usage-editor{margin-top:12px;border:1px solid var(--line-strong);border-radius:var(--radius-s);overflow-wrap:anywhere}
+.usage-editor summary{cursor:pointer;min-height:46px;padding:10px 12px;color:var(--brand-ink);font-weight:800;line-height:1.5}
+.usage-editor summary span{display:inline-block;margin-left:.65em;font-size:.9rem;font-weight:700;color:var(--muted)}
+.usage-editor form{padding:0 12px 12px}
+.usage-editor label{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;margin:10px 0;padding-top:10px;border-top:1px solid var(--line)}
+.usage-editor label>span:first-child{flex:1 1 17rem}
+.usage-input{flex:1 1 11rem;display:flex;align-items:center;gap:8px;min-width:0}
+.usage-input input{flex:1;min-width:0;font-variant-numeric:tabular-nums}
+.usage-input input[aria-invalid]{border-color:var(--bad)}
+.usage-error{color:var(--bad);flex-basis:100%;font-size:.92rem}
+.usage-error:empty,.usage-editor output:empty{display:none}
+.usage-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
+.usage-actions .btn.small{padding:8px 12px;flex:1 1 auto;max-width:14rem;white-space:normal}
+.usage-editor output{display:block;margin-top:8px;font-weight:800;text-align:right}
+.usage-editor :is(input,summary,button){scroll-margin-block:calc(var(--header-h) + var(--safe-top) + 16px) 96px}
 .switch-note{
   display:flex;gap:10px;align-items:flex-start;margin-top:15px;
   background:var(--warn-bg);border:1px solid color-mix(in srgb,var(--warn) 32%,transparent);

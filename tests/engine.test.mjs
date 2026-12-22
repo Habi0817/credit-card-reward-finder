@@ -478,7 +478,7 @@ test('適用券不變：UniCard 餐飲領券、Richart LINE Pay 領券仍加碼'
   assert.ok(dining.owned[0].coupon, '餐飲查詢應適用餐飲券');
   assert.match(dining.owned[0].conditionsText, /領券/);
   assert.ok(!dining.owned[0].otherOffers.some((o) => o.name === '國內餐飲領券加碼'));
-  assert.ok(dining.owned[0].capRows.some((row) => row.label === '領券加碼上限' && row.text === 'NT$300'));
+  assert.ok(dining.owned[0].capRows.some((row) => row.label === '每戶每月領券加碼上限' && row.text === '300 點（恰達上限）'));
 
   const richart = E.rankCards(DATA, ['taishin-richart'], withClaim('taishin-richart', 'coupon', {
     keyword: '', category: '一般消費',
@@ -729,7 +729,7 @@ test('DAWAY固定現折（券可領時）：9999/10000/20000分開顯示點數�
   assert.equal(big.owned[0].capped, true);
   // 上限分列：加碼上限與基本無上限、領券現折固定金額分開標
   const rows = over.owned[0].capRows.map((r) => r.label + ':' + r.text).join(' ');
-  assert.match(rows, /每月加碼上限:NT\$300/);
+  assert.match(rows, /每帳單週期加碼上限:300 點/);
   assert.match(rows, /基本回饋:0\.5%（無上限/);
   assert.match(rows, /領券現折:NT\$300（單筆固定金額，非百分比）/);
   // 外送平台排除現折：券移其他優惠且以固定金額呈現，不帶百分比

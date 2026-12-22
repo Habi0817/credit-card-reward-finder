@@ -225,8 +225,8 @@ test('T12 CUBE 趣旅行海外門市與網路消費分判，不誤傷獨立的�
   for (const date of ['2026-12-31', '2027-01-01']) {
     const q = { ...jp, date, category: '餐飲' };
     assert.equal(lookup(id, q).rate, 3.3);
-    assert.equal(lookup(id, { ...q, channel: 'online' }).rate, 2.5);
-    assert.equal(lookup(id, { ...q, channel: '', payment: 'Apple Pay' }).rate, 2.5);
+    assert.equal(lookup(id, { ...q, channel: 'online' }).rate, 1.2);
+    assert.equal(lookup(id, { ...q, channel: '', payment: 'Apple Pay' }).rate, 1.2);
     assert.equal(lookup(id, { ...q, channel: 'online', keyword: 'Agoda', category: '旅遊訂房' }).rate, 3.3);
   }
 });
