@@ -333,10 +333,15 @@
       <button type="button" class="dir-btn" id="${id}Dir" aria-label="切換排序方向">${sortState.dir === 'desc' ? '由高到低' : '由低到高'}${ic('sort')}</button>
     </div>`;
   }
+  // 重渲染會換掉正在操作的控制項；焦點須等鍵盤事件結束後（下一幀）再還給同 id 的新控制項，
+  // 同步 focus 會被 Chrome 在事件收尾時打回 body，Space 第二次就失效、Tab 也接不回來。
+  function refocusById(id) {
+    requestAnimationFrame(() => document.getElementById(id)?.focus({ preventScroll: true }));
+  }
   function bindSort(id, sortState, rerender) {
     const sel = document.getElementById(id + 'Sort'), btn = document.getElementById(id + 'Dir');
-    if (sel) sel.addEventListener('change', () => { sortState.key = sel.value; rerender(); document.getElementById(sel.id).focus({ preventScroll: true }); });
-    if (btn) btn.addEventListener('click', () => { sortState.dir = sortState.dir === 'desc' ? 'asc' : 'desc'; rerender(); document.getElementById(btn.id).focus({ preventScroll: true }); });
+    if (sel) sel.addEventListener('change', () => { sortState.key = sel.value; rerender(); refocusById(sel.id); });
+    if (btn) btn.addEventListener('click', () => { sortState.dir = sortState.dir === 'desc' ? 'asc' : 'desc'; rerender(); refocusById(btn.id); });
   }
 
   function expiryTag(card, expiry = card.benefitExpiry) {
@@ -700,6 +705,8 @@
           if (hint) hint.textContent = '本次估算 ' + card.querySelector('.reward-big').textContent;
         }
         window.scrollBy({ top: next.getBoundingClientRect().top - targetY, behavior: 'instant' });
+        // 同排序鈕：鍵盤觸發時同步 focus 會被打回 body，下一幀再還焦點給同一控制項。
+        requestAnimationFrame(() => { if (next.isConnected) next.focus({ preventScroll: true }); });
       }
       const status = el.querySelector('.claim-status');
       requestAnimationFrame(() => {
@@ -764,7 +771,8 @@
   function viewHome() {
     const q = getQuery();
     const owned = getOwned();
-    const expiringSoon = E.expiringCards(DATA, owned, today(), 90).length;
+    const expiringSoon = new Set([...E.expiringCards(DATA, owned, today(), 90).map((x) => x.card.id),
+      ...E.expiringOffers(DATA, owned, today(), 90).map((x) => x.card.id)]).size;
     app.innerHTML = `<div class="view">
       <section class="hero">
         <span class="eyebrow">${ic('spark')}信用卡回饋判斷工具</span>
@@ -1251,8 +1259,8 @@
         </div>
         <div id="airportBody"></div>
       </section></div>`;
-    document.getElementById('tabLounge').addEventListener('click', () => { airportTab = 'lounge'; viewAirport(); });
-    document.getElementById('tabTransfer').addEventListener('click', () => { airportTab = 'transfer'; viewAirport(); });
+    document.getElementById('tabLounge').addEventListener('click', () => { airportTab = 'lounge'; viewAirport(); refocusById('tabLounge'); });
+    document.getElementById('tabTransfer').addEventListener('click', () => { airportTab = 'transfer'; viewAirport(); refocusById('tabTransfer'); });
     if (!owned.length) {
       document.getElementById('airportBody').innerHTML = emptyState('card', '您目前尚未登錄卡片',
         '登錄後，這裡會顯示您的卡可用的貴賓室與機場接送。', '#cards', '去登錄我的卡片');
@@ -1489,9 +1497,31 @@
       </div>
     </article>`;
   }
+  function offerExpiryItem(o) {
+    const c = o.card, days = o.days;
+    const level = days < 0 || days < 30 ? 'urgent' : 'soon';
+    return `<article class="expiry-item ${level}">
+      <div class="expiry-top">
+        <span class="owned-dot" style="${bankStyle(c.bank)}" aria-hidden="true"></span>
+        <div>
+          <div class="card-title">${esc(c.bank)} ${esc(c.name)}</div>
+          <div class="bank-line"><span>${o.kind === 'coupon' ? '領券活動' : '限時加碼'}：${esc(o.name)}｜到期日 ${esc(o.expiry)}</span>
+            ${days < 0 ? '<span class="tag bad">已到期，續辦待確認</span>' : days < 30 ? '<span class="tag bad">即將到期</span>' : '<span class="tag warn">90 天內到期</span>'}
+          </div>
+          <div class="bank-line"><span>卡片主權益到期日 ${esc(c.benefitExpiry)}（活動先結束，不代表整張卡到期）</span></div>
+        </div>
+        <div class="expiry-days"><b>${Math.abs(days)}</b><span>${days < 0 ? '已過期' : '剩餘天數'}（天）</span></div>
+      </div>
+      <div class="card-foot">
+        <a class="btn secondary small" href="${esc(c.officialUrl)}" target="_blank" rel="noopener">查看銀行最新權益${ic('ext')}</a>
+        <span class="foot-meta">${feedbackLink(c, '#expiry')}</span>
+      </div>
+    </article>`;
+  }
   function viewExpiry() {
     const owned = getOwned();
     const expiring = E.expiringCards(DATA, owned, today(), 90);
+    const offers = E.expiringOffers(DATA, owned, today(), 90);
     const allOwned = DATA.cards.filter((c) => owned.includes(c.id))
       .sort((a, b) => a.benefitExpiry.localeCompare(b.benefitExpiry));
     app.innerHTML = `<div class="view">
@@ -1502,6 +1532,7 @@
         <div class="hero-stats">
           <div class="hero-stat"><b>${owned.length} 張</b><span>已登錄卡片</span></div>
           <div class="hero-stat"><b>${expiring.length} 張</b><span>90 天內到期／已過期</span></div>
+          <div class="hero-stat"><b>${offers.length} 項</b><span>限時加碼／領券活動 90 天內到期</span></div>
           <div class="hero-stat"><b>${esc(DATA.lastUpdated)}</b><span>資料更新日期</span></div>
         </div>
       </section>
@@ -1513,8 +1544,12 @@
       <div style="margin-top:16px">
       ${expiring.length
         ? expiring.map(({ card: c, days }) => expiryItem(c, days)).join('')
-        : emptyState('check', '太好了，近期不會到期', '您登錄的卡片權益 90 天內都不會到期。', null, null)}
+        : offers.length
+          ? '<p class="meta">卡片主權益 90 天內不會到期，但下方有限時加碼／領券活動即將結束。</p>'
+          : emptyState('check', '太好了，近期不會到期', '您登錄的卡片權益與限時活動 90 天內都不會到期。', null, null)}
       </div>
+      ${offers.length ? `<h2><span class="h-ic">${ic('ticket')}</span>限時加碼／領券活動到期（${offers.length} 項）</h2>
+      <div style="margin-top:16px">${offers.map(offerExpiryItem).join('')}</div>` : ''}
       <h3>${ic('clock')}我所有卡片的到期日</h3>
       ${allOwned.map((c) => expiryItem(c, E.daysUntil(c.benefitExpiry, today()))).join('')}`}
       <div class="notice info" style="margin-top:20px">${ic('shield')}

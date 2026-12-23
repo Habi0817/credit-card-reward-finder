@@ -551,8 +551,8 @@
           {capKey:'total',capLabel:'整卡合計',plan:'國外一般消費',rate:2.234,cap:1000,capPeriod:'每期',categories:['*'],countries:['OVERSEAS','JP'],conditions:'國外一般消費2.234%，每期帳單總回饋上限NT$1,000，未扣除國外交易手續費'},
           {capKey:'total',capLabel:'整卡合計',plan:'國內一般消費',rate:1.234,cap:1000,capPeriod:'每期',categories:['*'],countries:['TW'],conditions:'國內一般消費1.234%，每期帳單總回饋上限NT$1,000（與國外及指定通路合計）'}
         ], lounge:null, transfer:null },
-      { id:'rakuten-panda-j', bank:'樂天信用卡', name:'樂天Panda J卡', rewardType:'現金回饋（刷卡金）', benefitExpiry:'2026-12-31', verifiedAt:'2026-12-14', annualFee:2000, annualFeeNote:'申辦電子帳單首年免年費；次年起前一年度刷滿12次且維持電子帳單，享當年度免年費',
-        officialUrl:'https://www.card.rakuten.com.tw/corp/ads/04.xhtml', note:'國內指定通路最高3%、日韓泰當地實體消費最高4%，一般消費國內0.5%、海外1.5%無上限。',
+      { id:'rakuten-panda-j', bank:'樂天信用卡', name:'樂天Panda J卡', rewardType:'現金回饋（刷卡金）', benefitExpiry:'2026-12-31', baseValidUntil:'2026-12-31', baseExpiryNote:'基本及加碼回饋適用至2026/12/31，2027年新權益尚未公告續辦，基本回饋（國內0.5%／海外1.5%）一併待確認、未計入預估與排名', verifiedAt:'2026-12-14', annualFee:2000, annualFeeNote:'申辦電子帳單首年免年費；次年起前一年度刷滿12次且維持電子帳單，享當年度免年費',
+        officialUrl:'https://www.card.rakuten.com.tw/corp/ads/04.xhtml', note:'國內指定通路最高3%、日韓泰當地實體消費最高4%，一般消費國內0.5%、海外1.5%無上限；基本及加碼適用至2026/12/31，2027新權益待確認。',
         zeroReward:{countries:['TW'],merchants:['全聯','大全聯'],note:'全聯、大全聯不列入回饋'},
         rules:[
           {plan:'日韓泰當地實體消費',rate:4,baseRate:1.5,addonRate:2.5,addonCap:300,roundTotal:true,cap:300,capPeriod:'每期',capIsAddon:true,categories:['*'],payments:['實體刷卡'],channels:['store'],localCurrencies:{JP:'JPY',KR:'KRW',TH:'THB'},countries:['JP','KR','TH'],conditions:'日本、韓國、泰國當地實體商店以當地幣別消費，海外基本1.5%＋加碼2.5%合計4%；加碼每期上限NT$300，超過後僅1.5%'},

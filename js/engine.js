@@ -1145,6 +1145,42 @@
       .sort((a, b) => a.days - b.days);
   }
 
+  // 規則層級的限時加碼／領券活動到期：卡片主權益還沒到期，活動先結束也要提醒
+  // （如 Richart 主權益至 2027/12/31，但 LINE Pay 領券加碼 1.5% 只到 2026/12/31）。
+  // 與主權益同日到期者已由 expiringCards 呈現，不重複列；同方案已有下一期規則
+  // （validFrom 晚於本期 validUntil，如 CUBE 玩數位 2026→2027 版）視為已續辦，不列。
+  // 已過期只保留 30 天，避免結束已久的活動長期佔版面。
+  function expiringOffers(data, ownedIds, todayStr, withinDays) {
+    const ownedSet = new Set(ownedIds || []);
+    const within = withinDays == null ? 90 : withinDays;
+    const seen = new Set(), out = [];
+    for (const card of data.cards || []) {
+      if (!ownedSet.has(card.id)) continue;
+      const rules = card.rules || [];
+      const renewed = (rule) => rules.some((r) => r !== rule && r.plan === rule.plan &&
+        r.validFrom && rule.validUntil && r.validFrom > rule.validUntil);
+      const add = (kind, name, expiry) => {
+        if (!expiry || (card.benefitExpiry && expiry >= card.benefitExpiry)) return;
+        const days = daysUntil(expiry, todayStr);
+        if (days > within || days < -30) return;
+        const key = card.id + '|' + kind + '|' + name + '|' + expiry;
+        if (seen.has(key)) return;
+        seen.add(key);
+        out.push({ card, kind, name, expiry, days });
+      };
+      for (const rule of rules) {
+        if (rule.coupon && rule.coupon.validUntil) {
+          const cp = rule.coupon;
+          const benefit = cp.fixedReward != null ? '現折 NT$' + cp.fixedReward
+            : cp.boost != null ? '加碼 ' + cp.boost + '%' : '';
+          add('coupon', cp.name + (benefit ? '（' + benefit + '）' : ''), cp.validUntil);
+        }
+        if (rule.validUntil && !renewed(rule) && !/加碼關閉/.test(rule.plan || '')) add('rule', rule.plan, rule.validUntil);
+      }
+    }
+    return out.sort((a, b) => a.days - b.days || String(a.card.id).localeCompare(String(b.card.id)));
+  }
+
   // 機場貴賓室查詢（僅已登錄卡）
   function searchLounge(data, ownedIds, filters) {
     const f = filters || {};
@@ -1303,7 +1339,7 @@
     return { ids, invalid };
   }
 
-  const api = { guessCategory, guessPayment, isMobilePayment, paymentMatches, MOBILE_PAYMENTS, ruleMatches, estimate, bestForCard, sortResults, rankCards, daysUntil, expiringCards, searchLounge, searchTransfer, difficultyOf, couponActive, couponApplicable, couponStateOf, norm, capInfo, otherOffersOf, stripCouponText, quickQuery, DIFFICULTY_LABELS, portfolioAnalysis, encodeOwned, decodeOwned, zeroRewardOf, acceptanceOf, todayISO, isBaseRule, prerequisiteOf };
+  const api = { guessCategory, guessPayment, isMobilePayment, paymentMatches, MOBILE_PAYMENTS, ruleMatches, estimate, bestForCard, sortResults, rankCards, daysUntil, expiringCards, expiringOffers, searchLounge, searchTransfer, difficultyOf, couponActive, couponApplicable, couponStateOf, norm, capInfo, otherOffersOf, stripCouponText, quickQuery, DIFFICULTY_LABELS, portfolioAnalysis, encodeOwned, decodeOwned, zeroRewardOf, acceptanceOf, todayISO, isBaseRule, prerequisiteOf };
   root.RewardEngine = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
