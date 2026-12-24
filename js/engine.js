@@ -5,7 +5,7 @@
   const ALIASES = [
     ['ok便利商店', 'ok超商'], ['okmart', 'ok超商'], ['hilife', '萊爾富'],
     ['familymart', '全家'], ['shopee', '蝦皮'], ['五十嵐', '50嵐'],
-    ['pxmart', '全聯'], ['熊貓', 'foodpanda'], ['網飛', 'netflix'],
+    ['pxmart', '全聯'], ['pxgo', '全聯'], ['熊貓', 'foodpanda'], ['網飛', 'netflix'],
     ['好市多', 'costco'], ['宜家', 'ikea'], ['starbucks', '星巴克'],
     ['mcdonalds', '麥當勞'], ['kfc', '肯德基'], ['watsons', '屈臣氏'],
     ['cosmed', '康是美'], ['matsukiyo', '松本清'], ['donki', '唐吉訶德'],
