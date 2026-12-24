@@ -137,7 +137,7 @@ test('Costco 分期排除仍有零元原因，獨立的 OPENPOINT 活動可另�
 
 test('不適用或已過期的 LINE Pay 券，條件與提醒不會叫人領券', () => {
   const c = DATA.cards.find(c => c.id === 'taishin-richart');
-  for (const q of [{ ...query, currency:'USD' }, { ...query, date:'2027-01-01' }]) {
+  for (const q of [{ ...query, currency:'USD' }, { ...query, date:'2027-04-01' }]) {
     const r = E.bestForCard(c, q);
     assert.equal(r.difficulty, '需綁定');
     assert.doesNotMatch(r.conditionsText, /領.*券|3\.8%/);

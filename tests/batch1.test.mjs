@@ -60,7 +60,7 @@ for (const [amount, bonus] of [[66, 0], [67, 1], [999, 14], [33334, 500], [40000
     assert.equal(r.reward, Math.floor(amount * 23 / 1000) + bonus);
   });
 }
-for (const extra of [{ currency: 'USD' }, { date: '2027-01-01' }, family]) {
+for (const extra of [{ currency: 'USD' }, { date: '2027-04-01' }, family]) {
   test('T01 原本有效券不可覆蓋排除 ' + JSON.stringify(extra), () => {
     const r = result(rich, { ...claim(rich, line, 'coupon'), ...extra });
     assert.equal(r.couponReward, 0);

@@ -55,7 +55,7 @@ test('到期提醒掃其他卡同類限時加碼，已續辦方案不誤列', ()
   assert.equal(uni.length, 0);
   // 超過 90 天不列；已過期逾 30 天不列
   assert.equal(E.expiringOffers(DATA, ['taishin-richart'], '2026-09-01', 90).length, 0);
-  assert.equal(E.expiringOffers(DATA, ['taishin-richart'], '2027-02-15', 90).length, 0);
+  assert.equal(E.expiringOffers(DATA, ['taishin-richart'], '2027-05-15', 90).length, 0);
 });
 
 test('到期頁顯示限時加碼區塊且不再誤稱 90 天內都不會到期', () => {
