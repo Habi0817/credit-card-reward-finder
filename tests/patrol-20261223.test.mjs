@@ -50,9 +50,10 @@ test('到期提醒掃其他卡同類限時加碼，已續辦方案不誤列', ()
   assert.ok(!names.some((n) => /玩數位|趣旅行/.test(n)));
   // foodpanda 平台加碼已有 2027 上半年版續辦；加碼關閉期間不是活動
   assert.ok(!names.some((n) => /foodpanda平台消費|加碼關閉/.test(n)));
-  // 與主權益同日到期者不重複列（UniCard 餐飲券＝主權益 2026/12/31）
+  // UniCard 主權益延長至2027/6/30後，2026/12/31到期的限時活動（餐飲券/週三玉山日/街口支付）列入提醒
   const uni = E.expiringOffers(DATA, ['esun-unicard'], '2026-12-23', 90);
-  assert.equal(uni.length, 0);
+  assert.ok(uni.some((o) => o.name.includes('國內餐飲領券加碼')));
+  assert.ok(uni.some((o) => o.name.includes('街口支付')));
   // 超過 90 天不列；已過期逾 30 天不列
   assert.equal(E.expiringOffers(DATA, ['taishin-richart'], '2026-09-01', 90).length, 0);
   assert.equal(E.expiringOffers(DATA, ['taishin-richart'], '2027-05-15', 90).length, 0);

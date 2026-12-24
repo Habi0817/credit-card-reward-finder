@@ -147,9 +147,16 @@
     return store ? 'store' : online ? 'online' : '';
   }
 
+  // 票券收納夾/收納盒/票夾等實體配件不是票券本身，不觸發票券/禮券/儲值排除；
+  // 訂單同時含真電子票券/儲值時，移除配件詞後仍命中排除。
+  function stripTicketAccessories(kw) {
+    return String(kw || '').replace(/(?:電子票券|票券|禮券|儲值)(?:收納夾|收納盒|收納包|票夾|卡夾|夾|盒|套)/g, '');
+  }
+
   function hits(kw, names, positive = false) {
     return !!kw && !!names?.some(name => {
       const key = norm(name);
+      if (['電子票券','票券','禮券','儲值'].includes(key)) kw = stripTicketAccessories(kw);
       if (key === '分期') return kw.replace(/(?:非|不|未)分期/g, '').includes('分期');
       if (key.length === 1) return kw === key;
       if (key === 'uber' && kw.includes('ubereats')) return false;
@@ -290,7 +297,7 @@
     if (Array.isArray(cp.excludeCategories) && query.category && cp.excludeCategories.includes(query.category)) return 'inactive';
     if (Array.isArray(cp.excludeMerchants) && cp.excludeMerchants.length) {
       const kw = norm(query.keyword);
-      if (kw && cp.excludeMerchants.some((m) => kw.includes(norm(m)))) return 'inactive';
+      if (kw && cp.excludeMerchants.some((m) => stripTicketAccessories(kw).includes(norm(m)))) return 'inactive';
     }
     // 付款方式範圍：payments 為認列清單（直接刷卡/感應支付），excludePayments 為排除清單
     if (!paymentMatches(cp, query.payment)) return 'inactive';

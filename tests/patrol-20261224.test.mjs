@@ -98,3 +98,69 @@ test('Richart 2027 Q1 LINE Pay 加碼券：未確認23、確認30、4/1無選項
   const jan = E.expiringOffers(DATA, ['taishin-richart'], '2027-01-15', 90);
   assert.ok(jan.some((o) => /LINE Pay加碼券（加碼 0\.7%）/.test(o.name) && o.expiry === '2027-03-31'));
 });
+
+// 2026-12-24 巡檢：票券收納夾等實體配件被「票券」排除誤傷（Richart 數趣刷、CUBE 玩數位同類）。
+test('Richart/CUBE 票券收納配件不排除，真電子票券/儲值仍排除', () => {
+  const shop = (id, kw, o = {}) => owned(id, { keyword: kw, category: '網購', channel: 'online', date: '2026-12-24', ...o });
+  for (const id of ['taishin-richart', 'cathay-cube']) {
+    assert.equal(shop(id, 'PChome票券收納夾').reward, 330, id);
+    assert.equal(shop(id, 'PChome文件收納夾').reward, 330, id);
+    assert.equal(shop(id, 'PChome禮券收納盒').reward, 330, id);
+    assert.equal(shop(id, 'PChome票夾').reward, 330, id);
+    assert.equal(shop(id, 'PChome票券收納夾＋電子票券').reward, 30, id);
+    assert.equal(shop(id, 'PChome電子票券').reward, 30, id);
+    assert.equal(shop(id, 'PChome儲值').reward, 30, id);
+    assert.equal(shop(id, 'PChome耳機').reward, 330, id);
+  }
+});
+
+// UniCard 精選商家（含拓元）＋2027上半年延長（玉山官網 2026-12-24 核對）。
+test('UniCard 精選商家拓元簡單選3%、任意選條件式3.5%，2027名單增刪邊界', () => {
+  const uni = (o) => owned('esun-unicard', { keyword: '拓元售票', category: '一般消費', channel: 'online',
+    amount: 8180, date: '2026-12-26', ...o });
+  const r = uni({});
+  assert.equal(r.reward, 245);
+  assert.equal(r.rate, 3);
+  assert.equal(r.conditionalEstimate, true); // 帳單e化＋自扣前提未確認
+  assert.equal(r.bestEligible, false);
+  // 任意選選入8家才有3.5%：條件式加碼顯示、未計入預估（245+41=286；16360→491+82=573）
+  assert.equal(r.conditionalUpsideReward, 41);
+  assert.match(r.conditionalUpside.note, /任意選將此通路選入8家/);
+  const r2 = uni({ amount: 16360 });
+  assert.deepEqual([r2.reward, r2.conditionalUpsideReward], [491, 82]);
+  // 第三方支付不認列精選商家
+  assert.equal(uni({ payment: 'LINE Pay', amount: 1000 }).reward, 10);
+  // 邊界：2026/12/31、2027/1/1、6/30 簡單選3%；7/1 僅基本1%
+  for (const d of ['2026-12-31', '2027-01-01', '2027-06-30'])
+    assert.equal(uni({ amount: 1000, date: d }).reward, 30, d);
+  assert.equal(uni({ amount: 1000, date: '2027-07-01' }).reward, 10);
+  // 2027新增：美廉社/秀泰影城/好樂迪KTV（2026僅基本）；刪除：屈臣氏/昇恆昌（2027僅基本）
+  const at = (kw, date, o = {}) => owned('esun-unicard',
+    { keyword: kw, category: '一般消費', channel: 'store', amount: 1000, date, ...o }).reward;
+  for (const kw of ['美廉社', '秀泰影城', '好樂迪KTV']) {
+    assert.equal(at(kw, '2026-12-31'), 10, kw);
+    assert.equal(at(kw, '2027-01-01'), 30, kw);
+  }
+  for (const kw of ['屈臣氏', '昇恆昌']) {
+    assert.equal(at(kw, '2026-12-31'), 30, kw);
+    assert.equal(at(kw, '2027-01-01'), 10, kw);
+  }
+  // 街口支付2026百大行動支付3%、2027移除僅基本；LINE Pay延長至2027/6/30
+  assert.equal(at('一般商店', '2026-12-31', { payment: '街口支付' }), 30);
+  assert.equal(at('一般商店', '2027-01-01', { payment: '街口支付' }), 10);
+  assert.equal(at('一般商店', '2027-06-30', { payment: 'LINE Pay' }), 30);
+  assert.equal(at('一般商店', '2027-07-01', { payment: 'LINE Pay' }), 10);
+});
+
+// 聯邦 LINE Bank 指定通路含拓元/KKTIX/MyCard（聯邦活動官網 2026-12-24 核對，2026/8/1~2027/7/31）。
+test('LINE Bank 購票通路拓元加碼3%月上限300，完整指定名單與邊界', () => {
+  const lb = (o) => owned('ubot-line-bank', { keyword: '拓元售票', category: '一般消費',
+    channel: 'online', amount: 8180, date: '2026-12-26', ...o });
+  assert.equal(lb({}).reward, 327);
+  assert.equal(lb({ amount: 16360 }).reward, 464); // 基本164＋加碼封頂300
+  for (const kw of ['tixCraft拓元', 'KKTIX', 'MyCard', 'LINE TV', 'KKTV', 'CatchPlay', 'KKBOX',
+    '愛爾達ELTA TV', 'Blizzard', 'Garena'])
+    assert.equal(lb({ keyword: kw, amount: 1000 }).reward, 40, kw);
+  assert.equal(lb({ amount: 1000, date: '2027-07-31' }).reward, 40);
+  assert.equal(lb({ amount: 1000, date: '2027-08-01' }).reward, 10);
+});
