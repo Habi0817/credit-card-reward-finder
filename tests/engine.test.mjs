@@ -87,9 +87,9 @@ test('偶數日規則只在偶數日適用', () => {
 });
 
 test('到期中心：90 天內', () => {
+  // UniCard 百大延長至2027/6/30、Richart 主權益2027年底，90天內皆無主權益到期
   const list = E.expiringCards(DATA, ['esun-unicard', 'taishin-richart'], '2026-12-13', 90);
-  assert.deepEqual(list.map((x) => x.card.id), ['esun-unicard']);
-  assert.equal(list[0].days, 18);
+  assert.deepEqual(list.map((x) => x.card.id), []);
 });
 
 test('機場查詢只回傳已登錄卡', () => {
@@ -858,10 +858,10 @@ test('跨年舊權益：到期加碼移出預估與排名，只留存續基本�
   assert.equal(lapsed.expired, true);
   assert.equal(lapsed.baseExpired, true);
   assert.equal(lapsed.reward, 0);
-  // 指定通路加碼（非分段）到期後退回一般消費基本規則：UniCard 餐飲 UP選4.5% → 一般1%
+  // UniCard 百大延長至2027/6/30：非百大餐飲2027/1/1仍一般1%、未過期，餐飲領券已到期不計
   const uni = E.rankCards(DATA, ['esun-unicard'],
     { keyword: '享鴨', category: '餐飲', payment: '實體刷卡', amount: 1000, country: 'TW', date: '2027-01-01' }).owned[0];
-  assert.equal(uni.expired, true);
+  assert.equal(uni.expired, false);
   assert.equal(uni.rate, 1);
   assert.equal(uni.reward, 10);
   assert.equal(uni.coupon, null);
@@ -1316,7 +1316,8 @@ test('受理判斷：台新 Pay 限台新卡，台灣 Pay 不套此限制', () =
   assert.equal(E.rankCards(DATA, ['taishin-richart'], q({ payment: 'LINE Pay' })).owned[0].reward, 0);
   const twPay = E.rankCards(DATA, ['ctbc-foodpanda'], q({ payment: '台灣Pay' }));
   assert.equal(twPay.owned[0].acceptance.accepted, true);
-  assert.ok(twPay.owned[0].reward > 0);
+  // 台灣Pay 本身可綁，但中信不回饋交易排除便利商店消費，回饋為 0
+  assert.equal(twPay.owned[0].reward, 0);
 });
 
 test('iLEO 台灣Pay QR 掃碼：確認後計入、未確認僅基本，跨年不標到期', () => {
@@ -1411,7 +1412,7 @@ test('日本 LINE Pay 通路留白不排名，明示網購不擴大禁用', () =
   assert.equal(tw.owned[0].reward, 33);
 });
 
-test('UniCard 百大指定：Uber Eats/foodpanda/momo 簡單選 3%，跨年待確認', () => {
+test('UniCard 百大指定：Uber Eats/foodpanda/momo 簡單選 3%，2027上半年延長', () => {
   const q = (o) => ({ keyword: 'Uber Eats', category: '外送', payment: '實體刷卡',
     amount: 1000, country: 'TW', currency: 'TWD', date: '2026-12-31', channel: 'online', ...o });
   for (const o of [{}, { keyword: 'foodpanda' }, { keyword: 'momo', category: '網購' }]) {
@@ -1424,9 +1425,11 @@ test('UniCard 百大指定：Uber Eats/foodpanda/momo 簡單選 3%，跨年待�
   }
   // 第三方支付不認列指定通路：LINE Pay 僅一般消費
   assert.equal(E.rankCards(DATA, ['esun-unicard'], q({ payment: 'LINE Pay' })).owned[0].reward, 10);
-  // 2027 名單未公告：不計入加碼、標待確認（僅基本1%）
+  // 2027上半年名單延長至6/30：簡單選維持3%；2027/7/1起僅基本1%
   const next = E.rankCards(DATA, ['esun-unicard'], q({ date: '2027-01-01' })).owned[0];
-  assert.equal(next.reward, 10);
+  assert.equal(next.reward, 30);
+  assert.equal(E.rankCards(DATA, ['esun-unicard'], q({ date: '2027-06-30' })).owned[0].reward, 30);
+  assert.equal(E.rankCards(DATA, ['esun-unicard'], q({ date: '2027-07-01' })).owned[0].reward, 10);
   // 加碼上限只套加碼：NT$100,000 簡單選 = 基本1,000 + 加碼上限1,000
   assert.equal(E.rankCards(DATA, ['esun-unicard'], q({ amount: 100000 })).owned[0].reward, 2000);
 });
@@ -1460,10 +1463,10 @@ test('UniCard 蝦皮指定通路與 LINE Pay 行動支付配對、超商排除',
   // 蝦皮購物／Shopee 非跨境：簡單選 30 點
   assert.equal(uni({}).reward, 30);
   assert.equal(uni({ keyword: 'Shopee' }).reward, 30);
-  // 跨境不命中、第三方支付不認列、2027 名單未公告只計基本
+  // 跨境不命中、第三方支付不認列；2027上半年延長維持3%
   assert.equal(uni({ keyword: '蝦皮跨境' }).reward, 10);
   assert.equal(uni({ payment: 'LINE Pay' }).reward, 10);
-  assert.equal(uni({ date: '2027-01-01' }).reward, 10);
+  assert.equal(uni({ date: '2027-01-01' }).reward, 30);
   // LINE Pay 行動支付類配對：一般餐廳 30 點（條件估算），實體刷卡不誤套
   const dining = uni({ keyword: '台灣一般餐廳', category: '餐飲', payment: 'LINE Pay', channel: 'store' });
   assert.equal(dining.reward, 30);

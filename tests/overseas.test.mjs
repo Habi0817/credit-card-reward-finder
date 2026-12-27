@@ -134,25 +134,34 @@ test('T11 OTHER 僅限制部分國家門市的方案，型態未明不放行，�
   }
 });
 
-for (const id of ['ubot-line-bank', 'feib-lehjia-plus']) {
-  test('T11 ' + id + ' 歐洲排除國名不全，實體待核，網購不套實體限制', () => {
-    const q = { ...us, country: 'FR', currency: 'EUR' };
-    const uncertain = lookup(id, q);
-    assert.notEqual(uncertain.rate, 2.5);
-    assert.match([uncertain.conditionsText, ...uncertain.pendingNotes].join(' '), /待核|待確認|未確認/);
-    assert.equal(lookup(id, { ...q, channel: 'online' }).rate, 2.5);
-    assert.equal(lookup(id, us).rate, 2.5);
-  });
-}
+test('T11 feib-lehjia-plus 歐洲排除國名不全，實體待核，網購不套實體限制', () => {
+  const q = { ...us, country: 'FR', currency: 'EUR' };
+  const uncertain = lookup('feib-lehjia-plus', q);
+  assert.notEqual(uncertain.rate, 2.5);
+  assert.match([uncertain.conditionsText, ...uncertain.pendingNotes].join(' '), /待核|待確認|未確認/);
+  assert.equal(lookup('feib-lehjia-plus', { ...q, channel: 'online' }).rate, 2.5);
+  assert.equal(lookup('feib-lehjia-plus', us).rate, 2.5);
+});
 
-for (const [id, rate] of [['ubot-laidian', 3], ['ubot-line-bank', 2.5]]) {
-  test('T11 ' + id + ' 外幣請款與台幣請款分開，不誤套國內費率', () => {
-    assert.equal(lookup(id, us).rate, rate);
-    const twd = E.bestForCard(cards.get(id), { ...us, currency: 'TWD' }, DATA);
-    assert.equal(twd?.rate ?? 0, 0);
-    assert.equal(lookup(id, { ...us, country: 'TW', currency: 'TWD', category: '一般消費' }).rate, 1);
-  });
-}
+test('T11 ubot-line-bank 歐洲指定31國實體排除，網購不套實體限制', () => {
+  const q = { ...us, country: 'FR', currency: 'EUR' };
+  assert.equal(lookup('ubot-line-bank', q).reward, 0);
+  assert.equal(lookup('ubot-line-bank', { ...q, channel: 'online' }).rate, 2.5);
+  assert.equal(lookup('ubot-line-bank', us).rate, 2.5);
+});
+
+test('T11 ubot-laidian 外幣請款與台幣請款分開，不誤套國內費率', () => {
+  assert.equal(lookup('ubot-laidian', us).rate, 3);
+  const twd = E.bestForCard(cards.get('ubot-laidian'), { ...us, currency: 'TWD' }, DATA);
+  assert.equal(twd?.rate ?? 0, 0);
+  assert.equal(lookup('ubot-laidian', { ...us, country: 'TW', currency: 'TWD', category: '一般消費' }).rate, 1);
+});
+
+test('T11 ubot-line-bank 國外台幣請款依國內1%認列，外幣2.5%', () => {
+  assert.equal(lookup('ubot-line-bank', us).rate, 2.5);
+  assert.equal(lookup('ubot-line-bank', { ...us, currency: 'TWD' }).rate, 1);
+  assert.equal(lookup('ubot-line-bank', { ...us, country: 'TW', currency: 'TWD', category: '一般消費' }).rate, 1);
+});
 
 test('T12 吉鶴日本一般消費只看請款幣別，門市或線上均保留基本費率', () => {
   for (const channel of ['store', 'online', '']) {
@@ -173,10 +182,11 @@ test('T12 吉鶴非日幣規則不得補上境外日幣、幣別未知及到期�
   for (const query of [{ ...us, currency: 'JPY' }, { ...jp, currency: '' }]) {
     assert.equal(lookup(id, query).reward, 0);
   }
-  const expired = lookup(id, { ...jp, date: '2027-01-01' });
-  assert.equal(expired.reward, 0);
-  assert.equal(expired.expired, true);
-  assert.equal(expired.bestEligible, false);
+  // 2027 上半年權益已公告：日本實體日幣 2.5%＋自扣登錄加碼1%（條件估算）
+  const renewed = lookup(id, { ...jp, date: '2027-01-01' });
+  assert.equal(renewed.reward, 35);
+  assert.equal(renewed.expired, false);
+  assert.equal(renewed.bestEligible, false);
 });
 
 test('T12 吉鶴已登錄仍須是日幣實體行動支付，排除交通、網購與型態不明', () => {

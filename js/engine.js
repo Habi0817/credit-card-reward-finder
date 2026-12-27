@@ -200,6 +200,9 @@
       if (!(cats.includes('*') || cats.includes(q.category) || merchantHit || paymentRuleHit)) return false;
     }
     if (hits(kw, rule.excludeMerchants) || (!overseas && hits(kw, rule.excludeDomesticMerchants))) return false;
+    // 組合排除：關鍵字須同時含兩詞才排除（如蝦皮+跨境、PChome+威秀代售），
+    // 單詞本身仍是指定通路（酷澎火箭跨境、威秀官方購票不誤殺）。
+    if (rule.excludeKeywordCombos?.some(combo => combo.every(w => kw.includes(norm(w))))) return false;
     const paymentStores = rule.paymentMerchants?.[q.payment];
     if (paymentStores && !hits(kw, paymentStores, true)) return false;
     if (overseas && rule.foreignMerchants && !hits(kw, rule.foreignMerchants, true)) return false;
@@ -891,7 +894,7 @@
         expired, expiredNote, baseExpired,
         difficulty: '無腦刷', difficultyLevel: 0, verifiedAt,
         ...noRewardFees(), payment: query.payment || '',
-        zeroReward: true, zeroRewardNote: zeroNote, bestEligible: false, ...offerInfo(),
+        zeroReward: true, zeroRewardNote: zeroNote, bestEligible: false, acceptance, ...offerInfo(),
         prerequisite: null, prerequisiteState: null, conditionalEstimate: false
       };
     }
