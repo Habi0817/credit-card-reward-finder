@@ -149,7 +149,7 @@ test('超商完整別名、跨類別和繳費都不能繞過排除，Booking 仍
   const ids = ['taishin-richart','esun-ubear','kgi-more-buy'];
   const find = keyword => Object.fromEntries(E.rankCards(DATA, ids, { ...query, keyword, category:'網購', amount:3000 }).owned.map(r => [r.card.id, r.reward]));
   for (const keyword of ['OK便利商店','ＯＫ便利商店','全家','全家 繳費','7-ELEVEN','Hi-Life']) {
-    assert.deepEqual(find(keyword), { 'taishin-richart':0, 'esun-ubear':30, 'kgi-more-buy':0 }, keyword);
+    assert.deepEqual(find(keyword), { 'taishin-richart':0, 'esun-ubear':0, 'kgi-more-buy':0 }, keyword); // U Bear 超商依玉山公告歸零
   }
   assert.deepEqual(find('Booking'), { 'taishin-richart':69, 'esun-ubear':90, 'kgi-more-buy':21 });
 });

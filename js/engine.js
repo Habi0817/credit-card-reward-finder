@@ -1085,6 +1085,16 @@
   }
 
   // 主查詢：回傳 { owned: [...], recommended: [...] }（推薦最多 7 筆）
+  // 停發判定：discontinued:true 立即停列；discontinuedFrom:'YYYY-MM-DD' 自該日起停列
+  // （如 SPORT 2027/1/1 起停新申辦，2026/12/31 前查詢仍可申辦推薦）。
+  function isDiscontinued(card, date) {
+    if (!card) return false;
+    if (card.discontinued) return true;
+    if (!card.discontinuedFrom) return false;
+    const ref = /^\d{4}-\d{2}-\d{2}/.test(date || '') ? date : todayISO();
+    return ref >= card.discontinuedFrom;
+  }
+
   function rankCards(data, ownedIds, query, sortKey, sortDir) {
     const q = Object.assign({ keyword: '', category: '一般消費', payment: '', amount: 1000, country: 'TW', date: '' }, query || {});
     if (!q.payment) {
@@ -1109,7 +1119,7 @@
       query: q,
       owned: ownedSorted,
       acceptance: acceptanceSummary(q, ownedSorted),
-      recommended: sortResults(others.filter(r => !r.expired && !(r.card && r.card.discontinued) &&
+      recommended: sortResults(others.filter(r => !r.expired && !isDiscontinued(r.card, q.date) &&
         !(r.acceptance && !r.acceptance.accepted) && r.netReward > 0), sortKey || 'reward', sortDir || 'desc').slice(0, 7)
     };
   }
@@ -1270,7 +1280,7 @@
 
     const recommendations = [];
     for (const card of data.cards || []) {
-      if (ownedSet.has(card.id) || card.discontinued || isExpiredCard(card)) continue;
+      if (ownedSet.has(card.id) || isDiscontinued(card, today) || isExpiredCard(card)) continue;
       let score = 0;
       const improves = [];
       for (const cov of coverage) {
@@ -1349,7 +1359,7 @@
     return { ids, invalid };
   }
 
-  const api = { guessCategory, guessPayment, isMobilePayment, paymentMatches, MOBILE_PAYMENTS, ruleMatches, estimate, bestForCard, sortResults, rankCards, daysUntil, expiringCards, expiringOffers, searchLounge, searchTransfer, difficultyOf, couponActive, couponApplicable, couponStateOf, norm, capInfo, otherOffersOf, stripCouponText, quickQuery, DIFFICULTY_LABELS, portfolioAnalysis, encodeOwned, decodeOwned, zeroRewardOf, acceptanceOf, todayISO, isBaseRule, prerequisiteOf };
+  const api = { guessCategory, guessPayment, isMobilePayment, paymentMatches, MOBILE_PAYMENTS, ruleMatches, estimate, bestForCard, sortResults, rankCards, daysUntil, expiringCards, expiringOffers, searchLounge, searchTransfer, difficultyOf, couponActive, couponApplicable, couponStateOf, norm, capInfo, otherOffersOf, stripCouponText, quickQuery, DIFFICULTY_LABELS, portfolioAnalysis, encodeOwned, decodeOwned, zeroRewardOf, acceptanceOf, isDiscontinued, todayISO, isBaseRule, prerequisiteOf };
   root.RewardEngine = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

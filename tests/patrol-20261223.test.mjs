@@ -34,8 +34,8 @@ test('到期提醒納入規則層級限時加碼與領券活動：Richart LINE P
   assert.match(linePay.name, /1\.5%/);
   // 主權益本身不到期，expiringCards 仍為空，兩者互補不重複
   assert.equal(E.expiringCards(DATA, ['taishin-richart'], '2026-12-23', 90).length, 0);
-  // Chill 刷限時方案（至 2026/12/31）同樣列入且去重為一項
-  assert.equal(offers.filter((o) => o.name === 'Chill刷').length, 1);
+  // Chill刷2.0 已接棒至 2027/3/31（90天窗外），舊期不誤列到期
+  assert.equal(offers.filter((o) => o.name === 'Chill刷').length, 0);
 });
 
 test('到期提醒掃其他卡同類限時加碼，已續辦方案不誤列', () => {

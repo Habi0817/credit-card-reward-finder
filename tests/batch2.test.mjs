@@ -258,7 +258,7 @@ test('T18 保費與超商行動支付排除，符合條件的一般 LINE Pay 仍
   for (const amount of [2999,3000,3001]) {
     assert.equal(result('kgi-more-buy', { ...family, amount }).reward, 0);
   }
-  assert.equal(result('esun-ubear', family).reward, 10);
+  assert.equal(result('esun-ubear', family).reward, 0); // 玉山公告超商不回饋（2026-12-27巡檢）
   const q = { keyword:'一般商店', payment:'LINE Pay' };
   const yes = confirmed(rich, q, 'coupon');
   assert.equal(result(rich, q).reward, 23);
