@@ -1479,8 +1479,10 @@ test('UniCard 蝦皮指定通路與 LINE Pay 行動支付配對、超商排除',
   assert.equal(uni({ keyword: '7-ELEVEN', category: '超商', payment: 'LINE Pay', channel: 'store' }).reward, 0);
   assert.equal(uni({ keyword: '全家', category: '超商', payment: 'LINE Pay', channel: 'store' }).reward, 0);
   assert.equal(uni({ keyword: '7-ELEVEN', category: '超商', channel: 'store' }).reward, 0);
-  // OPEN錢包獨立活動不被超商排除誤殺（名額未確認時計基本、非 0）
-  assert.ok(uni({ keyword: '7-ELEVEN', category: '超商', payment: 'OPEN錢包', amount: 300, channel: 'store' }).reward > 0);
+  // OPEN錢包獨立活動：名額未確認時基本亦排除、估 0 並呈現確認選項
+  const openUn = uni({ keyword: '7-ELEVEN', category: '超商', payment: 'OPEN錢包', amount: 300, channel: 'store' });
+  assert.equal(openUn.reward, 0);
+  assert.equal(openUn.claimOptions.length, 1);
 });
 
 test('UniCard 週三玉山日排除全聯線上購，線上購一般回饋歸零', () => {
@@ -1565,7 +1567,7 @@ test('UniCard 全聯全電商/PX GO 與非週三門市全支付一般回饋歸�
   // 大全聯週三已領券同 100；OPEN錢包超商活動不誤殺
   const daClaimed = withClaim('esun-unicard', 'coupon', q({ ...wed, keyword: '大全聯' }));
   assert.equal(E.rankCards(DATA, ['esun-unicard'], daClaimed).owned[0].reward, 100);
-  assert.ok(uni({ keyword: '7-ELEVEN', category: '超商', payment: 'OPEN錢包', amount: 300, channel: 'store' }).reward > 0);
+  assert.equal(uni({ keyword: '7-ELEVEN', category: '超商', payment: 'OPEN錢包', amount: 300, channel: 'store' }).reward, 0);
 });
 
 test('CUBE 玩數位票券儲值、樂饗購店中櫃排除與台塑購物網', () => {

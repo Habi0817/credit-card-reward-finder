@@ -634,6 +634,12 @@
     for (const z of list) {
       if (!z || !paymentMatches(z, query.payment)) continue;
       if (z.countries?.length && !z.countries.includes(query.country)) continue;
+      // channels:['store'] 表示實體交易排除（如歐盟/英國商店實體交易）：線上不適用，
+      // 未選交易型態比照 excludeStoreCountries 先排除、不假設線上可回饋。
+      if (z.channels?.length) {
+        const ch = query.resolvedChannel ?? channelOf(query);
+        if (z.channels.includes('store') ? ch === 'online' : !z.channels.includes(ch)) continue;
+      }
       if (z.validFrom && refDate < z.validFrom) continue;
       if (z.validUntil && refDate > z.validUntil) continue;
       const kw = norm(query.keyword);
@@ -868,8 +874,12 @@
     // 全額排除的是一般/指定回饋；獨立領券活動（如週三玉山日全聯固定贈點）另依其條款：
     // 未確認領券時仍呈現確認選項、估 0；已領券時只計該活動，不得退回被排除的一般回饋。
     let zeroExceptClaim = false;
+    // 獨立活動例外：領券活動，或明定商家/付款方式的活動（如 OPEN錢包綁卡 7-ELEVEN、
+    // icash Pay 綁卡、全支付店外）另依其條款；未確認/到期時估 0 並呈現確認選項，
+    // 已確認時只計該活動。一般消費型活動（滿額加碼等）不屬例外，排除商家不得復活。
+    const independentRule = r => r.claimRequired || r.activity?.independent === true;
     if (zeroNote && !expired) {
-      const claimRules = matches.filter(r => r.claimRequired);
+      const claimRules = matches.filter(independentRule);
       if (claimRules.length) {
         if (claimRules.some(r => resolveOffer(r, query, context))) {
           zeroNote = null;
@@ -914,7 +924,7 @@
     // 舊趴數僅以 potentialRate 作參考顯示、不進排名。無存續規則時卡片仍顯示。
     const candidates = [];
     for (const rule of matches) {
-      if (zeroExceptClaim && !rule.claimRequired) continue;
+      if (zeroExceptClaim && !independentRule(rule)) continue;
       if (!expired || (rule.validUntil && refDate <= rule.validUntil)) {
         const resolved = resolveOffer(rule, query, context);
         if (resolved) candidates.push({ rule: resolved, addonRemoved: false, current: true });

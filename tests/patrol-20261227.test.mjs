@@ -207,7 +207,57 @@ test('U Bear/Pi/UniCard 全聯/超商/電信歸零，獨立活動保留', () => 
     assert.equal(owned(id, { keyword: '中華電信電信費' }).reward, 0, id);
     assert.equal(owned(id, {}).reward, 100, id);
   }
-  // Pi 全支付全聯歸零、超商店外活動不誤殺（未確認活動僅基本）
+  // Pi 全支付全聯歸零；超商店外獨立活動未確認時基本亦排除、估0（確認後只計活動）
   assert.equal(owned('esun-pi', { keyword: '全聯', category: '超市量販', payment: '全支付', amount: 1000, date: '2026-12-27' }).reward, 0);
-  assert.notEqual(owned('esun-pi', { keyword: '7-ELEVEN', category: '超商', payment: '全支付', amount: 1000, date: '2026-12-27' }).rule.plan, '無回饋');
+  assert.equal(owned('esun-pi', { keyword: '7-ELEVEN', category: '超商', payment: '全支付', amount: 1000, date: '2026-12-27' }).reward, 0);
+});
+
+// 16. 玉山超商行動支付基本排除：獨立活動未確認/到期估0，確認後只計活動
+test('U Bear/Pi/UniCard 超商 OPEN錢包未確認0、確認60、到期0', () => {
+  for (const id of ['esun-ubear', 'esun-pi', 'esun-unicard']) {
+    const base = { keyword: '7-ELEVEN', category: '超商', payment: 'OPEN錢包', amount: 600 };
+    assert.equal(owned(id, base).reward, 0, id + ' 2027到期');
+    const un = owned(id, { ...base, date: '2026-12-27' });
+    assert.equal(un.reward, 0, id + ' 未確認');
+    assert.equal(un.claimOptions.length, 1, id + ' 確認選項');
+    const yes = owned(id, { ...base, date: '2026-12-27',
+      activityClaims: { [un.claimOptions[0].key]: true } });
+    assert.equal(yes.reward, 60, id + ' 確認活動');
+    assert.equal(owned(id, { keyword: '全家', category: '超商', payment: 'FamiPay', amount: 600 }).reward, 0, id);
+    assert.equal(owned(id, { keyword: '全家', category: '超商', payment: 'LINE Pay', amount: 600 }).reward, 0, id);
+    assert.equal(owned(id, { amount: 1000 }).reward, 10, id + ' 一般商店不誤殺');
+  }
+  const icash = { keyword: '7-ELEVEN', category: '超商', payment: 'icash Pay', amount: 600, date: '2026-12-27' };
+  const un = owned('esun-ubear', icash);
+  assert.equal(un.reward, 0);
+  assert.equal(owned('esun-ubear', { ...icash,
+    activityClaims: { [un.claimOptions[0].key]: true } }).reward, 36);
+});
+
+// 17. 永豐 DAWAY/SPORT 一般消費定義排除；DAWAY 英國/歐盟實體排除
+test('DAWAY/SPORT 繳稅全聯醫療電信超商歸零，DAWAY 德英實體淨-150', () => {
+  for (const id of ['sinopac-daway', 'sinopac-sport']) {
+    assert.equal(owned(id, { keyword: '綜合所得稅查定稅款' }).reward, 0, id);
+    assert.equal(owned(id, { keyword: '綜合所得稅查定稅款', date: '2026-12-27' }).reward, 0, id);
+    assert.equal(owned(id, { keyword: '全聯', category: '超市量販', payment: 'Apple Pay', amount: 1000 }).reward, 0, id);
+    assert.equal(owned(id, { keyword: '臺大醫院醫療費' }).reward, 0, id);
+    assert.equal(owned(id, { keyword: '中華電信電信費' }).reward, 0, id);
+    assert.equal(owned(id, { keyword: '7-ELEVEN', category: '超商', amount: 1000 }).reward, 0, id);
+  }
+  assert.equal(owned('sinopac-daway', { amount: 1000 }).reward, 5);
+  assert.equal(owned('sinopac-daway', { category: '海外消費', country: 'DE', currency: 'EUR' }).netReward, -150);
+  assert.equal(owned('sinopac-daway', { category: '海外消費', country: 'GB', currency: 'GBP' }).netReward, -150);
+  assert.equal(owned('sinopac-daway', { category: '網購', country: 'DE', currency: 'EUR', channel: 'online' }).reward, 250);
+  assert.equal(owned('sinopac-daway', { category: '日本消費', country: 'JP', currency: 'JPY' }).reward, 250);
+});
+
+// 18. SPORT 分段：基本1%無上限＋運動1%上限50＋指定3%上限300
+test('SPORT World Gym實體刷卡50、Apple Pay一萬450', () => {
+  assert.equal(owned('sinopac-sport', { keyword: 'World Gym', amount: 1000 }).reward, 50);
+  assert.equal(owned('sinopac-sport', { keyword: '健身工廠', amount: 1000 }).reward, 50);
+  assert.equal(owned('sinopac-sport', { payment: 'Apple Pay' }).reward, 450);
+  assert.equal(owned('sinopac-sport', { keyword: 'World Gym', payment: 'Apple Pay' }).reward, 450);
+  assert.equal(owned('sinopac-sport', { payment: 'Apple Pay', amount: 5000 }).reward, 250);
+  assert.equal(owned('sinopac-sport', { payment: 'Apple Pay', amount: 20000 }).reward, 550);
+  assert.equal(owned('sinopac-sport', { amount: 1000 }).reward, 20);
 });
