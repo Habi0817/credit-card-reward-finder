@@ -261,3 +261,51 @@ test('SPORT World Gym實體刷卡50、Apple Pay一萬450', () => {
   assert.equal(owned('sinopac-sport', { payment: 'Apple Pay', amount: 20000 }).reward, 550);
   assert.equal(owned('sinopac-sport', { amount: 1000 }).reward, 20);
 });
+
+// 19. SPORT 海外加碼與指定通路（醫藥保健/電競娛樂）
+test('SPORT 海外實體刷卡20淨5、Apple Pay50淨35，指定通路實體刷卡50', () => {
+  const us = { category: '海外消費', country: 'US', currency: 'USD', amount: 1000 };
+  assert.equal(owned('sinopac-sport', us).reward, 20);
+  assert.equal(owned('sinopac-sport', us).netReward, 5);
+  assert.equal(owned('sinopac-sport', { ...us, payment: 'Apple Pay' }).reward, 50);
+  assert.equal(owned('sinopac-sport', { ...us, payment: 'Apple Pay' }).netReward, 35);
+  const jp = { category: '日本消費', country: 'JP', currency: 'JPY', amount: 1000 };
+  assert.equal(owned('sinopac-sport', jp).reward, 20);
+  assert.equal(owned('sinopac-sport', { ...jp, payment: 'Apple Pay' }).reward, 50);
+  for (const k of ['屈臣氏', '康是美', '寶雅', '好心肝健檢中心', '杏一藥局', '大樹藥局', '丁丁藥局', '新高橋藥局'])
+    assert.equal(owned('sinopac-sport', { keyword: k, category: '藥妝', amount: 1000 }).reward, 50, k);
+  for (const k of ['Steam', 'Nintendo', 'PlayStation', 'App Store', 'Google Play'])
+    assert.equal(owned('sinopac-sport', { keyword: k, category: '影音訂閱', channel: 'online', amount: 1000 }).reward, 50, k);
+  // Apple Store（實體店）不在指定通路，僅運動達標2%
+  assert.equal(owned('sinopac-sport', { keyword: 'Apple Store', category: '網購', channel: 'online', amount: 1000 }).reward, 20);
+  // 指定通路＋指定支付不重複計加碼
+  assert.equal(owned('sinopac-sport', { keyword: '屈臣氏', category: '藥妝', payment: 'Apple Pay' }).reward, 450);
+});
+
+// 20. DAWAY 基本回饋綁定前提
+test('DAWAY 國內基本0.5%為條件估算＋須綁定標籤、不給最推薦', () => {
+  const d = owned('sinopac-daway', {});
+  assert.equal(d.reward, 50);
+  assert.equal(d.difficulty, '需綁定');
+  assert.equal(d.bestEligible, false);
+  assert.equal(d.conditionalEstimate, true);
+  assert.match(d.prerequisite.label, /須綁定 LINE Pay/);
+  assert.match(d.prerequisite.failText, /未綁定無法享有/);
+  const overseas = owned('sinopac-daway', { category: '日本消費', country: 'JP', currency: 'JPY' });
+  assert.equal(overseas.reward, 250);
+  assert.equal(overseas.bestEligible, false);
+});
+
+// 21. 無效備份碼不得清空原清單
+test('備份碼0有效卡拒絕匯入（取代/合併皆同），部分有效正常匯入', async () => {
+  const ids = DATA.cards.map((c) => c.id);
+  assert.deepEqual(E.decodeOwned('CC1.WyJxYS1ub24tZXhpc3RlbnQtY2FyZCJd', ids),
+    { ids: [], invalid: ['qa-non-existent-card'] });
+  const mixed = E.encodeOwned(['sinopac-daway', 'qa-non-existent-card']);
+  assert.deepEqual(E.decodeOwned(mixed, ids), { ids: ['sinopac-daway'], invalid: ['qa-non-existent-card'] });
+  const { readFileSync } = await import('node:fs');
+  const app = readFileSync(new URL('../js/app.js', import.meta.url), 'utf8');
+  const guard = app.indexOf('備份碼裡沒有可辨識的卡片，已取消匯入');
+  assert.ok(guard > app.indexOf('function doImport'), 'doImport 須有0有效卡守衛');
+  assert.ok(guard < app.indexOf('setOwned(next)'), '守衛須在寫入清單之前');
+});

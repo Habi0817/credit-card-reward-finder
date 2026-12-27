@@ -1038,6 +1038,10 @@
       return false;
     }
     const invalidCount = Array.isArray(decoded.invalid) ? decoded.invalid.length : Number(decoded.invalid || 0);
+    if (!decoded.ids.length) {
+      toast('備份碼裡沒有可辨識的卡片，已取消匯入，目前已登錄的卡片保留不變');
+      return false;
+    }
     const before = getOwned();
     const next = mode === 'replace' ? [...new Set(decoded.ids)] : [...new Set([...before, ...decoded.ids])];
     setOwned(next);
