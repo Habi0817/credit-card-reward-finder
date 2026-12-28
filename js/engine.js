@@ -202,7 +202,10 @@
     if (hits(kw, rule.excludeMerchants) || (!overseas && hits(kw, rule.excludeDomesticMerchants))) return false;
     // 組合排除：關鍵字須同時含兩詞才排除（如蝦皮+跨境、PChome+威秀代售），
     // 單詞本身仍是指定通路（酷澎火箭跨境、威秀官方購票不誤殺）。
-    if (rule.excludeKeywordCombos?.some(combo => combo.every(w => kw.includes(norm(w))))) return false;
+    if (rule.excludeKeywordCombos?.some(combo => combo.every(w => kw.includes(norm(w))))) {
+      if (merchantHit && rule.restrictionNote) context?.notes.add(rule.restrictionNote);
+      return false;
+    }
     const paymentStores = rule.paymentMerchants?.[q.payment];
     if (paymentStores && !hits(kw, paymentStores, true)) return false;
     if (overseas && rule.foreignMerchants && !hits(kw, rule.foreignMerchants, true)) return false;
@@ -249,7 +252,10 @@
       if (merchantHit && rule.restrictionNote) context?.notes.add(rule.restrictionNote);
       return false;
     }
-    if (rule.channelAlternatives && !rule.channelAlternatives.some(part => matchesAlternative(part, q, kw, channel))) return false;
+    if (rule.channelAlternatives && !rule.channelAlternatives.some(part => matchesAlternative(part, q, kw, channel))) {
+      if (merchantHit && rule.restrictionNote) context?.notes.add(rule.restrictionNote);
+      return false;
+    }
     const onlineFallback = channel === 'online' && rule.onlineRate != null;
     if ((rule.channels && !rule.channels.includes(channel) && !onlineFallback) ||
         (rule.excludeChannels && (channel === 'conflict' || rule.excludeChannels.includes(channel)))) {
