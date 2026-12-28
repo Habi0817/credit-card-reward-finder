@@ -171,6 +171,8 @@
       (!part.categories || part.categories.includes(q.category)) &&
       (!part.merchants || hits(kw, part.merchants, true)) &&
       (!part.requireKeywords || hits(kw, part.requireKeywords, true)) &&
+      (!part.currencies || part.currencies.includes(q.currency)) &&
+      (!part.excludeCurrencies || (q.currency && !part.excludeCurrencies.includes(q.currency))) &&
       paymentMatches(part, q.payment);
   }
 
@@ -367,9 +369,8 @@
       rows.push({ key: 'period', label, state: r.capUnlimited ? 'unlimited' : 'unknown',
         text: r.capUnlimited ? '無上限' : '未確認' });
     }
-    if (r.extraAddon) {
-      const x = r.extraAddon;
-      add('extra', x.period + x.label + '上限', x.cap, x.unit, parts.find(p => p.label === x.label));
+    for (const x of [r.extraAddon, ...(r.extraAddons || [])].filter(Boolean)) {
+      add('extra-' + (x.key || x.label), x.period + x.label + '上限', x.cap, x.unit, parts.find(p => p.label === x.label));
     }
     if (r.sharedCap) {
       const x = r.sharedCap;
@@ -552,9 +553,10 @@
         { ...main, cap: rule.addonCap ?? rule.cap });
       if (rule.roundTotal) addon.amount = roundReward(base.raw + addon.credited, rounding) - base.amount;
       parts.push(base, addon);
-      const extra = rule.extraAddon;
-      if (extra) parts.push(rewardPart(q, 'addon', extra.label, extra.rate, pct(extra.rate),
-        { ...extra, id: extra.key, rounding: extra.rounding || rounding }));
+      for (const extra of [rule.extraAddon, ...(rule.extraAddons || [])].filter(Boolean)) {
+        parts.push(rewardPart(q, 'addon', extra.label, extra.rate, pct(extra.rate),
+          { ...extra, id: extra.key, rounding: extra.rounding || rounding }));
+      }
     } else {
       const fixed = rule.fixedReward != null;
       const part = rewardPart(q, fixed ? 'fixed' : 'reward', rule.capLabel || rule.plan || '回饋',
@@ -943,7 +945,7 @@
         });
         delete surviving.baseRate; delete surviving.addonRate; delete surviving.addonCap;
         delete surviving.capYearly; delete surviving.capPerTxn;
-        delete surviving.extraAddon; delete surviving.sharedCap;
+        delete surviving.extraAddon; delete surviving.extraAddons; delete surviving.sharedCap;
         candidates.push({ rule: surviving, addonRemoved: true });
       } else if (isBaseRule(rule)) {
         candidates.push({ rule: { ...rule, coupon: null, conditionalUpside: null }, addonRemoved: false });
@@ -1071,7 +1073,7 @@
     function capGroup(x) {
       const r = x.rule || x;
       if (x.capUnlimited || r.capUnlimited) return '0';
-      if (r.spendCap || r.splitPending || r.extraAddon || r.sharedCap || x.capYearly != null || r.capPerTxn || x.coupon?.cap != null) return '2';
+      if (r.spendCap || r.splitPending || r.extraAddon || r.extraAddons?.length || r.sharedCap || x.capYearly != null || r.capPerTxn || x.coupon?.cap != null) return '2';
       if (x.cap == null) return '3';
       return ['1', r.capPeriod || '每月', r.capUnit || '元'].join('/');
     }

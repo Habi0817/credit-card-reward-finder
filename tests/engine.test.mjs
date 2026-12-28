@@ -910,9 +910,9 @@ test('基本回饋亦到期：有條款證據的卡1/1起估0待確認，排名�
   const fp = E.rankCards(DATA, ['ctbc-foodpanda'], foodpandaPurchase(288, '2027-01-01')).owned[0];
   assert.equal(fp.reward, 14);
   assert.equal(fp.baseExpired, false);
-  // 同批稽核有證據者：中信 Agoda（A金計畫至12/31）、中信 LINE Pay（回饋計劃至12/31）、國泰蝦皮（站外0.5%活動至12/31）
+  // 同批稽核有證據者：中信 Agoda（A金計畫至12/31）、中信 LINE Pay（回饋計劃至12/31）；國泰蝦皮2027上半年已續辦至6/30
   for (const [id, kw, cat] of [['ctbc-agoda', 'Agoda', '旅遊訂房'],
-      ['ctbc-linepay', '星巴克', '餐飲'], ['cathay-shopee', '蝦皮', '網購']]) {
+      ['ctbc-linepay', '星巴克', '餐飲']]) {
     const r = E.rankCards(DATA, [id], q(kw, cat, 1000, '2027-01-01')).owned[0];
     assert.equal(r.baseExpired, true, id);
     assert.equal(r.reward, 0, id);
@@ -1340,26 +1340,27 @@ test('iLEO 台灣Pay QR 掃碼：確認後計入、未確認僅基本，跨年�
     q({ amount: 1000, activityClaims: { [key]: true } })).owned[0].reward, 30);
 });
 
-test('iLEO 跨年滿千：指定支付加碼 1% 到 2026 年底，2027 掃碼確認後 2%', () => {
+test('iLEO 跨年滿千：2027上半年指定支付加碼續辦，掃碼確認後 3%', () => {
   const q = (o) => ({ keyword: '', category: '一般消費', payment: '台灣Pay',
     amount: 1000, country: 'TW', currency: 'TWD', date: '2027-01-01', channel: 'store', ...o });
-  // 2027/1/1 未確認掃碼：只計基本 0.5%，不得含已到期滿千加碼
+  // 2027/1/1 未確認掃碼：基本0.5%＋滿千1%（官網2027上半年續辦）
   const unconfirmed = E.rankCards(DATA, ['first-ileo'], q({})).owned[0];
-  assert.equal(unconfirmed.reward, 5);
+  assert.equal(unconfirmed.reward, 15);
   const key = unconfirmed.claimOptions.find((o) => o.kind === 'activity').key;
-  // 確認 QR 掃碼：基本 0.5%＋掃碼 1.5%＝2%，NT$20（不是含滿千的 NT$30）
+  // 確認 QR 掃碼：基本0.5%＋滿千1%＋掃碼1.5%＝3%，NT$30
   const confirmed = E.rankCards(DATA, ['first-ileo'],
     q({ activityClaims: { [key]: true } })).owned[0];
-  assert.equal(confirmed.reward, 20);
-  assert.equal(confirmed.rate, 2);
+  assert.equal(confirmed.reward, 30);
+  assert.equal(confirmed.rate, 3);
   // 2026 年內維持含滿千合計 3%
   const before = E.rankCards(DATA, ['first-ileo'], q({ date: '2026-12-31' })).owned[0];
   assert.equal(before.reward, 15);
   assert.equal(E.rankCards(DATA, ['first-ileo'],
     q({ date: '2026-12-31', activityClaims: { [key]: true } })).owned[0].reward, 30);
-  // 指定支付其他付款工具跨年同樣不給滿千加碼
+  // 指定支付其他付款工具2027上半年同享滿千加碼（LINE Pay另含指定通路加碼合計3%）
   for (const payment of ['LINE Pay', 'Apple Pay']) {
-    assert.equal(E.rankCards(DATA, ['first-ileo'], q({ payment })).owned[0].reward, 5);
+    assert.equal(E.rankCards(DATA, ['first-ileo'], q({ payment })).owned[0].reward,
+      payment === 'LINE Pay' ? 30 : 15);
     assert.equal(E.rankCards(DATA, ['first-ileo'],
       q({ payment, date: '2026-12-31' })).owned[0].reward, 15);
   }

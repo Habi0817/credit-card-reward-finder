@@ -134,11 +134,11 @@ test('T11 OTHER 僅限制部分國家門市的方案，型態未明不放行，�
   }
 });
 
-test('T11 feib-lehjia-plus 歐洲排除國名不全，實體待核，網購不套實體限制', () => {
+test('T11 feib-lehjia-plus 歐洲指定31國實體排除，網購不套實體限制', () => {
   const q = { ...us, country: 'FR', currency: 'EUR' };
   const uncertain = lookup('feib-lehjia-plus', q);
-  assert.notEqual(uncertain.rate, 2.5);
-  assert.match([uncertain.conditionsText, ...uncertain.pendingNotes].join(' '), /待核|待確認|未確認/);
+  assert.equal(uncertain.reward, 0);
+  assert.match([uncertain.conditionsText, ...uncertain.pendingNotes].join(' '), /排除/);
   assert.equal(lookup('feib-lehjia-plus', { ...q, channel: 'online' }).rate, 2.5);
   assert.equal(lookup('feib-lehjia-plus', us).rate, 2.5);
 });
@@ -223,7 +223,8 @@ test('T12 永豐雙幣海外實體、旅遊、指定網購各自成立，一般�
   const id = 'sinopac-dual';
   const web = { ...us, category: '網購', channel: 'online' };
   assert.equal(lookup(id, us).rate, 6);
-  assert.equal(lookup(id, { ...web, category: '旅遊訂房' }).rate, 6);
+  assert.equal(lookup(id, { ...web, keyword: 'Agoda', category: '旅遊訂房' }).rate, 6);
+  assert.equal(lookup(id, { ...web, category: '旅遊訂房' }).rate, 2); // 未列名旅遊通路不預設精選
   assert.equal(lookup(id, { ...web, keyword: 'Amazon' }).rate, 6);
   for (const keyword of ['', '未列名的電商']) {
     assert.equal(lookup(id, { ...web, keyword }).rate, 2);

@@ -357,10 +357,13 @@ test('T12 組合分析 魔Buy 滿額但未確認登錄不得算 4%', () => {
   assert.equal(row.best.reward, 21);
   assert.equal(row.gap, true);
 });
-test('T12 組合分析 以指定查詢日判斷蝦皮基本權益到期', () => {
+test('T12 組合分析 蝦皮2027上半年續辦、2027/7/1後到期', () => {
   const row = coverage('cathay-shopee', 1000, '2027-01-01', '網購');
+  assert.equal(row.best.reward, 5); // 續辦後站外0.5%仍計入（低於覆蓋門檻故gap）
   assert.equal(row.gap, true);
-  assert.ok(!row.best || row.best.reward === 0);
+  const lapsed = coverage('cathay-shopee', 1000, '2027-07-01', '網購');
+  assert.equal(lapsed.gap, true);
+  assert.ok(!lapsed.best || lapsed.best.reward === 0);
 });
 test('T12 組合分析 不得將 DAWAY 11 月可能領券當作已領', () => {
   const row = coverage(daway, 10000, '2026-11-15', '一般消費');

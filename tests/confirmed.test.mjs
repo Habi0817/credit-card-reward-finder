@@ -191,11 +191,11 @@ test('L796–815 foodpanda 跨年兩期 1% 到 5%，到期後不續用', () => {
   const lapsed = platform(288, '2027-07-01');
   assert.deepEqual([lapsed.expired, lapsed.baseExpired, lapsed.reward], [true, true, 0]);
 });
-test('L860–886 foodpanda 續期與三張期間限定基本回饋到期各自判定', () => {
+test('L860–886 foodpanda 續期與期間限定基本回饋到期各自判定（蝦皮2027上半年已續辦）', () => {
   const active = platform(288, '2027-01-01');
   assert.deepEqual([active.reward, active.baseExpired], [14, false]);
   for (const [id, keyword, category] of [
-    ['ctbc-agoda', 'Agoda', '旅遊訂房'], ['ctbc-linepay', '星巴克', '餐飲'], ['cathay-shopee', '蝦皮', '網購']
+    ['ctbc-agoda', 'Agoda', '旅遊訂房'], ['ctbc-linepay', '星巴克', '餐飲']
   ]) {
     const q = { ...local, keyword, category, amount: 1000, currency: 'TWD' };
     const expired = lookup(id, { ...q, date: '2027-01-01' });
@@ -205,6 +205,8 @@ test('L860–886 foodpanda 續期與三張期間限定基本回饋到期各自�
     const posted = id === 'ctbc-agoda' ? { postingDate: '2026-12-31' } : {};
     assert.ok(lookup(id, { ...q, ...posted, date: '2026-12-31' }).reward > 0);
   }
+  const shopee = lookup('cathay-shopee', { ...local, keyword: '蝦皮', category: '網購', amount: 1000, currency: 'TWD', date: '2027-01-01' });
+  assert.deepEqual([shopee.baseExpired, shopee.reward], [false, 20]);
   const q = { ...local, amount: 1000, date: '2027-01-01' };
   assert.equal(lookup(uni, { ...q, keyword: '享鴨', category: '餐飲' }).reward, 10);
   assert.equal(lookup('ubot-line-bank', { ...q, keyword: 'Netflix', category: '影音訂閱' }).rate, 4);

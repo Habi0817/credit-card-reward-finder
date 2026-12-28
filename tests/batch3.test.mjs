@@ -144,7 +144,7 @@ test('T03 確認可用額度不能代替入帳、名額和活動期限', () => {
 
 for (const [date, entries] of [
   ['2026-12-31', [[100, 1, 3], [999, 5, 20], [1000, 15, 30], [1001, 15, 30], [5000, 75, 150], [20000, 300, 400], [30000, 350, 450]]],
-  ['2027-01-01', [[100, 1, 3], [999, 5, 20], [1000, 5, 20], [1001, 5, 20], [5000, 25, 100], [30000, 150, 250]]],
+  ['2027-01-01', [[100, 1, 3], [999, 5, 20], [1000, 15, 30], [1001, 15, 30], [5000, 75, 150], [30000, 350, 450]]], // 2027上半年滿千加碼續辦
   ['2027-12-31', [[1000, 5, 20], [30000, 150, 250]]]
 ]) {
   for (const [amount, basic, withQR] of entries) {
@@ -157,8 +157,8 @@ for (const [date, entries] of [
       assert.equal(r.expired, false);
       if (amount === 30000) {
         assert.equal(part(r, 'addon', 100).amount, 100);
-        if (date === '2026-12-31') assert.equal(part(r, 'addon', 200).amount, 200);
-        else assert.ok(!r.parts.some(p => p.limit === 200));
+        if (date === '2027-12-31') assert.ok(!r.parts.some(p => p.limit === 200));
+        else assert.equal(part(r, 'addon', 200).amount, 200);
       }
     });
   }
