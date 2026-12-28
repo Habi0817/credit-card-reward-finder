@@ -27,6 +27,12 @@ test('Live+ 2027/1/1~3/31 維持不變，4/1 起只剩基本0.88%', () => {
   assert.ok(owned('hsbc-liveplus', { keyword: 'Uber Eats', category: '外送', channel: 'online' }).reward < 488);
 });
 
+test('Live+ 排除：稅費/超商自有支付/歐洲實體歸零，歐洲網站維持', () => {
+  assert.equal(owned('hsbc-liveplus', { keyword: '綜合所得稅' }).reward, 0);
+  assert.equal(owned('hsbc-liveplus', { keyword: '7-ELEVEN', category: '超商', payment: 'OPEN錢包', amount: 600 }).reward, 0);
+  assert.equal(owned('hsbc-liveplus', { country: 'DE', currency: 'EUR' }).reward, 0);
+  assert.ok(owned('hsbc-liveplus', { country: 'DE', currency: 'EUR', channel: 'online', payment: '線上刷卡' }).reward > 0);
+});
 test('幣倍 2027上半年國內1%國外2%精選+4%，超商/全聯/稅費歸零', () => {
   for (const date of ['2026-12-31', '2027-01-01', '2027-06-30']) {
     assert.equal(owned('sinopac-dual', { date }).reward, 100, date);
@@ -135,13 +141,19 @@ test('iLEO 2027上半年官網驗證：LINE Pay/街口2%滿千合計3%基本0.5%
   assert.equal(after.bestEligible, false);
   // 指定網購登錄加碼2027未公告：momo網購不給3%
   assert.ok(owned('first-ileo', { keyword: 'momo', category: '網購', channel: 'online' }).reward < 300);
-  // 海外外幣2%（加碼1.5%每期上限500）：實體/網購皆適用，台幣請款不適用
-  assert.equal(owned('first-ileo', { country: 'JP', currency: 'JPY' }).reward, 200);
+  // 海外外幣2%（加碼1.5%每期上限500）＋實體商店加碼1%（上限200/期，須自扣+電子帳單）最高3%
+  assert.equal(owned('first-ileo', { country: 'JP', currency: 'JPY' }).reward, 300);
   assert.equal(owned('first-ileo', { country: 'US', currency: 'USD', channel: 'online', payment: '線上刷卡' }).reward, 200);
   assert.equal(owned('first-ileo', { country: 'JP', currency: 'TWD' }).reward, 50);
-  assert.equal(owned('first-ileo', { country: 'JP', currency: 'JPY', amount: 100000 }).reward, 1000); // 基本500+加碼上限500
+  assert.equal(owned('first-ileo', { country: 'JP', currency: 'JPY', amount: 100000 }).reward, 1200); // 基本500+外幣加碼上限500+實體加碼上限200
   for (const date of ['2027-01-01', '2027-06-30']) {
-    assert.equal(owned('first-ileo', { country: 'JP', currency: 'JPY', date }).reward, 200, date);
+    assert.equal(owned('first-ileo', { country: 'JP', currency: 'JPY', date }).reward, 300, date);
   }
   assert.equal(owned('first-ileo', { country: 'JP', currency: 'JPY', date: '2027-07-01' }).reward, 50);
+  // 一般消費排除：超商/全聯/稅費歸零；歐洲實體排除、網站維持2%
+  assert.equal(owned('first-ileo', { keyword: '7-ELEVEN', category: '超商', payment: 'OPEN錢包', amount: 600 }).reward, 0);
+  assert.equal(owned('first-ileo', { keyword: '全聯', category: '超市量販' }).reward, 0);
+  assert.equal(owned('first-ileo', { keyword: '綜合所得稅' }).reward, 0);
+  assert.equal(owned('first-ileo', { country: 'DE', currency: 'EUR' }).reward, 0);
+  assert.equal(owned('first-ileo', { country: 'DE', currency: 'EUR', channel: 'online', payment: '線上刷卡' }).reward, 200);
 });
