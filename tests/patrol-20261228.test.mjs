@@ -50,3 +50,39 @@ test('SPORT 電競娛樂限定：App Store不含Apple Store、Google Play不含�
   assert.equal(owned('sinopac-sport', { keyword: 'Google Play', channel: 'online' }).reward, 50);
   assert.equal(owned('sinopac-sport', { keyword: 'Google Play禮物卡', channel: 'online' }).reward, 20);
 });
+
+test('SPORT Google Play 禮物卡別名全排除，一般 Google Play 維持50', () => {
+  for (const keyword of ['Google Play禮物卡', 'Google Play Gift Card', 'Google Play禮品卡',
+    'Google Play儲值卡', 'GOOGLE PLAY GIFTCARD', 'googleplay gift card', 'Ｇｏｏｇｌｅ　Ｐｌａｙ　禮物卡',
+    'Google Play儲值', 'Google Play點數卡', 'Google Play音樂', 'Google Play影視']) {
+    assert.equal(owned('sinopac-sport', { keyword, category: '影音訂閱', channel: 'online' }).reward, 20, keyword);
+  }
+  assert.equal(owned('sinopac-sport', { keyword: 'Google Play', category: '影音訂閱', channel: 'online' }).reward, 50);
+  assert.equal(owned('sinopac-sport', { keyword: 'Google Play訂閱', category: '影音訂閱', channel: 'online' }).reward, 50);
+});
+
+test('Live+ 精選國家餐飲限餐飲證據，一般消費不套5.88%', () => {
+  const jp = { country: 'JP', currency: 'JPY', amount: 10000 };
+  // 巡檢原案例：日本一般商店文具/書店 = 基本0.88+自扣1 = 188，淨38
+  for (const keyword of ['日本一般商店 文具', '日本書店', '日本文具店', '一般商店']) {
+    const r = owned('hsbc-liveplus', { ...jp, keyword, category: '一般消費' });
+    assert.equal(r.reward, 188, keyword);
+    assert.equal(r.netReward, 38, keyword);
+  }
+  // 日本消費類別本身不是餐飲證據；餐廳關鍵字/餐飲類別才套
+  assert.equal(owned('hsbc-liveplus', { ...jp, keyword: '日本一般商店', category: '日本消費' }).reward, 188);
+  assert.equal(owned('hsbc-liveplus', { ...jp, keyword: '日本餐廳', category: '日本消費' }).reward, 588);
+  assert.equal(owned('hsbc-liveplus', { ...jp, keyword: '日本餐廳', category: '一般消費' }).reward, 588);
+  assert.equal(owned('hsbc-liveplus', { ...jp, keyword: '一般商店', category: '餐飲' }).reward, 588);
+  assert.equal(owned('hsbc-liveplus', { ...jp, keyword: '一蘭拉麵', category: '日本消費' }).reward, 588);
+  // 其他精選國家同判準；外送排除不變
+  for (const [country, currency] of [['SG','SGD'],['MY','MYR'],['VN','VND'],['PH','PHP'],['IN','INR'],['LK','LKR']]) {
+    assert.equal(owned('hsbc-liveplus', { country, currency, amount: 10000, keyword: '一般商店', category: '一般消費' }).reward, 188, country);
+    assert.equal(owned('hsbc-liveplus', { country, currency, amount: 10000, keyword: '餐廳', category: '一般消費' }).reward, 588, country);
+  }
+  assert.ok(owned('hsbc-liveplus', { ...jp, keyword: 'Uber Eats', category: '外送', channel: 'online' }).reward < 588);
+  // 三大通路 merchantOnly：類別本身不套指定加碼，指定商家才套
+  assert.equal(owned('hsbc-liveplus', { keyword: '一般商店', category: '餐飲', amount: 10000 }).reward, 188);
+  assert.equal(owned('hsbc-liveplus', { keyword: '一般商店', category: '百貨', amount: 10000 }).reward, 188);
+  assert.equal(owned('hsbc-liveplus', { keyword: '王品', category: '一般消費', amount: 10000 }).reward, 488);
+});
