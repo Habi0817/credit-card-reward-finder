@@ -35,7 +35,7 @@
   }
 
   // 行動支付清單（實體刷卡以外皆屬之）：rule.payments 含 '行動支付' 表示任一行動支付皆適用。
-  const MOBILE_PAYMENTS = ['LINE Pay','街口支付','全支付','icash Pay','iPASS MONEY','悠遊付','台灣Pay','Pi拍錢包','全盈+PAY','橘子支付','歐付寶','Apple Pay','Google Pay','Samsung Pay','Garmin Pay','台新Pay','玉山Wallet','王品瘋Pay','PX Pay','FamiPay','OPEN錢包','HiPay','中油Pay','PayPay','Alipay支付寶','WeChat Pay微信支付'];
+  const MOBILE_PAYMENTS = ['LINE Pay','街口支付','全支付','icash Pay','iPASS MONEY','悠遊付','台灣Pay','Pi拍錢包','全盈+PAY','橘子支付','歐付寶','Apple Pay','Google Pay','Samsung Pay','Garmin Pay','台新Pay','台新Pay+','台塑石油PAY','玉山Wallet','王品瘋Pay','PX Pay','FamiPay','OPEN錢包','HiPay','中油Pay','PayPay','Alipay支付寶','WeChat Pay微信支付'];
   function isMobilePayment(payment) { return MOBILE_PAYMENTS.includes(payment); }
   // 規則付款方式是否符合查詢：無限制→符合；含 '行動支付'→查詢為任一行動支付即符合；其餘須完全相同。
   function paymentMatches(rule, payment) {
@@ -775,9 +775,9 @@
         short: '此付款方式不可用',
         message: '台灣 LINE Pay 無法在日本實體門市使用（日本 LINE Pay 合作門市不支援海外用戶付款），請改選實體刷卡、PayPay 等可用付款方式；本次不列選卡排行。若為網路購物，請將消費通路改選「網路購物」。' };
     }
-    if (q.payment === '台新Pay' && card.bank !== '台新銀行') {
+    if ((q.payment === '台新Pay' || q.payment === '台新Pay+') && card.bank !== '台新銀行') {
       return { accepted: false, kind: 'payment-binding', short: '不支援綁定台新 Pay',
-        message: '不支援綁定台新 Pay：台新 Pay 僅能綁定本人名下的台新支付工具，此卡無法以台新 Pay 付款。' };
+        message: '不支援綁定台新 Pay：台新 Pay／台新Pay+ 僅能綁定本人名下的台新支付工具，此卡無法以此付款。' };
     }
     const costco = (!q.country || q.country === 'TW') && kw.includes('costco') &&
       !kw.includes('加油') && q.category !== '加油';

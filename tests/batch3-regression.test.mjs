@@ -41,9 +41,9 @@ test('T19 週三定額不能部分贈點，T20 單筆現折沒有跨筆已用欄
   assert.equal(r.couponReward, 300);
 });
 
-test('T22 資料 244 條，數值上限必須有期間或明示期間待確認', () => {
+test('T22 資料 248 條，數值上限必須有期間或明示期間待確認', () => {
   const rules = data.cards.flatMap(c => c.rules);
-  assert.equal(rules.length, 244); // 2027六張更新：樂家+寵物/生活分組、幣倍保費、iLEO LINE Pay/街口、QR接續與海外外幣
+  assert.equal(rules.length, 248); // +UniCard王品瘋Pay/台塑石油PAY、CUBE 2026台塑家2條（2026-12-29巡檢）
   assert.deepEqual(rules.filter(r => r.cap != null && !r.capPeriod).map(r => r.plan), []);
   assert.deepEqual(rules.filter(r => r.capIsAddon && r.addonRate == null && !r.splitPending), []);
 });

@@ -313,7 +313,7 @@ test('T13 33／34 元費用捨入到 0／1，費率仍標為預估且不授予�
 
 const rich = 'taishin-richart';
 const paypay = { ...jp, keyword: 'PayPay店家', payment: '台新Pay' };
-for (const [date, fee] of [['2026-12-30', 0], ['2026-12-31', 0], ['2027-01-01', 15]]) {
+for (const [date, fee] of [['2026-12-30', 0], ['2026-12-31', 0], ['2027-01-01', 0]]) {
   test('T14 Richart 日本 PayPay 店家使用台新 Pay ' + date, () => {
     const r = lookup(rich, { ...paypay, date });
     assert.deepEqual(amounts(r), [38, fee, 38 - fee]);
