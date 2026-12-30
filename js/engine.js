@@ -103,7 +103,7 @@
     // 不是累積門檻，不應把難度抬到「需達標」。
     const conditionalBoost = (couponState === 'conditional' &&
       (r.coupon.conditionalAlways || (r.coupon.thresholdAmount && (query?.amount || 0) < r.coupon.thresholdAmount))) ||
-      (query && r.conditionalUpside && r.conditionalUpside.kind !== 'designated' && !upsideCounted(r, query));
+      (query && r.conditionalUpside && r.conditionalUpside.kind !== 'designated' && upsideApplicable(r, query) && !upsideCounted(r, query));
     // 資格前提（綁定/自扣/等級）至少需綁定；條件式加碼至少需達標
     const floor = Math.max(r.prerequisite ? DIFF['需綁定'] : 0,
       r.claimRequired ? DIFF['需領券'] : 0,
@@ -334,6 +334,19 @@
     const up = rule && rule.conditionalUpside;
     return !!(up && up.thresholdAmount && accumulated(q || {}, up, up.label) >= up.thresholdAmount);
   }
+  // 條件式加碼可限定付款方式/期間（如新申辦指定行動支付+2%）：不符時不顯示、不計潛在回饋。
+  function upsideApplicable(rule, q) {
+    const up = rule && rule.conditionalUpside;
+    if (!up) return false;
+    const query = q || {};
+    const date = /^\d{4}-\d{2}-\d{2}/.test(query.date || '') ? query.date : todayISO();
+    if (up.validFrom && date < up.validFrom) return false;
+    if (up.validUntil && date > up.validUntil) return false;
+    if (up.payments?.length && !up.payments.includes(query.payment)) return false;
+    if (up.currencies?.length && !up.currencies.includes(query.currency)) return false;
+    if (up.countries?.length && !up.countries.includes(query.country)) return false;
+    return true;
+  }
 
   // 上限分列：每月（或 capPeriod 每期/每季/每週/每波）／每年／單筆／領券加碼分開標示。
   // cap 為 null 時，只有 capUnlimited:true（已查證）才顯示「無上限」，否則顯示「未確認」，
@@ -505,7 +518,7 @@
     const pct = rate => Math.round(amt * (rate || 0) * 1000) / 100000;
     const raw = rule.fixedReward ?? pct(rule.rate);
     const parts = [], pendingNotes = [];
-    const up = rule.conditionalUpside;
+    const up = upsideApplicable(rule, q) ? rule.conditionalUpside : null;
     const attained = up && upsideCounted(rule, q);
     let upsideReward = 0, conditionalUpsideReward = 0, withheld = false;
     const { rounding, capUnit: unit, capPeriod: period = '每月' } = rule;
@@ -990,7 +1003,7 @@
       const cpOn = cpState === 'active';
       // 計入或條件式（有機會拿到）才算潛在加碼；已用完不得呈現為可領的潛在回饋
       const cpPotential = cpState === 'active' || cpState === 'conditional';
-      const up = rule.conditionalUpside || null;
+      const up = upsideApplicable(rule, query) ? rule.conditionalUpside : null;
       const upCounted = !est.withheld && upsideCounted(rule, query);
       const nominal = est.spend?.remaining === 0 ? rule.overRate : rule.rate;
       const fee = feeFor(card, rule, query);

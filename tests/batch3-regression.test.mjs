@@ -41,9 +41,9 @@ test('T19 週三定額不能部分贈點，T20 單筆現折沒有跨筆已用欄
   assert.equal(r.couponReward, 300);
 });
 
-test('T22 資料 252 條，數值上限必須有期間或明示期間待確認', () => {
+test('T22 資料 255 條，數值上限必須有期間或明示期間待確認', () => {
   const rules = data.cards.flatMap(c => c.rules);
-  assert.equal(rules.length, 252); // +賴點卡2027四條（LINE Pay加碼/偶數日/韓國吃喝/韓國旅遊購物，2026-12-30）
+  assert.equal(rules.length, 255); // +賴點卡2027四條（LINE Pay加碼/偶數日/韓國吃喝/韓國旅遊購物，2026-12-30）+幣倍國內旅遊/好饗外送購票/數趣蝦皮拆分三條（20261230c）
   assert.deepEqual(rules.filter(r => r.cap != null && !r.capPeriod).map(r => r.plan), []);
   assert.deepEqual(rules.filter(r => r.capIsAddon && r.addonRate == null && !r.splitPending), []);
 });
