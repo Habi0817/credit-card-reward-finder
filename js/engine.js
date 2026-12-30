@@ -654,6 +654,7 @@
       const hit = (names) => names?.some(m => kw.includes(norm(m)));
       if ((z.merchants?.length || z.categories?.length) &&
           !hit(z.merchants) && !z.categories?.includes(query.category)) continue;
+      if (z.excludeMerchants?.length && hit(z.excludeMerchants)) continue;
       if (z.requireKeywords?.length && !hit(z.requireKeywords)) continue;
       return z.note || (query.payment + ' 不列入回饋計算');
     }
