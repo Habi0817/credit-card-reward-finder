@@ -65,36 +65,18 @@ test('到期頁顯示限時加碼區塊且不再誤稱 90 天內都不會到期'
   assert.match(app, /expiringOffers\(DATA, owned, today\(\), 90\)/);
 });
 
-// 2026-12-23 巡檢：樂天 Panda J 基本及加碼至 2026/12/31，2027 未公告續辦，
-// 跨年後不得再以海外 1.5%／國內 0.5% 計入預估與排名。
-test('Panda J 跨年基本回饋待確認：2026/12/31 日本 4% 正常，2027 起估 0 不排名', () => {
+// 2026-12-23 巡檢原為 Panda J 2027 未公告估 0；2026-12-31 樂天官網已公告
+// 2027/1/1~6/30 權益（國內0.5%+指定2.5%上限200、海外1.5%+日韓泰2.5%上限250），改驗新版。
+test('Panda J 2027公告後跨年正常計入，2027/7/1後待確認', () => {
   const panda = DATA.cards.find((c) => c.id === 'rakuten-panda-j');
-  assert.equal(panda.baseValidUntil, '2026-12-31');
+  assert.equal(panda.baseValidUntil, '2027-06-30');
   const jp = (date) => E.bestForCard(panda, {
     keyword: 'Blue Bottle 博多', category: '餐飲', payment: '實體刷卡', amount: 1000,
     country: 'JP', currency: 'JPY', channel: 'store', date,
   }, DATA);
-  const before = jp('2026-12-31');
-  assert.equal(before.rate, 4);
-  assert.equal(before.reward, 40);
-  for (const date of ['2027-01-01', '2027-02-12']) {
-    const r = jp(date);
-    assert.equal(r.reward, 0, date + ' 海外基本 1.5% 不得計入');
-    assert.equal(r.baseExpired, true);
-    assert.match(r.expiredNote, /待確認/);
-    assert.equal(r.bestEligible, false);
-  }
-  const domestic = E.bestForCard(panda, {
-    keyword: '', category: '一般消費', payment: '實體刷卡', amount: 1000,
-    country: 'TW', currency: 'TWD', date: '2027-01-01',
-  }, DATA);
-  assert.equal(domestic.reward, 0, '國內基本 0.5% 不得計入');
-  assert.equal(domestic.baseExpired, true);
-  // 排名面：2027 日本查詢 Panda 不得進推薦、已登錄清單估 0
-  const ranked = E.rankCards(DATA, ['rakuten-panda-j'], {
-    keyword: 'Blue Bottle 博多', category: '餐飲', payment: '實體刷卡', amount: 1000,
-    country: 'JP', currency: 'JPY', channel: 'store', date: '2027-02-12',
-  });
-  assert.equal(ranked.owned.find((r) => r.card.id === 'rakuten-panda-j').reward, 0);
-  assert.ok(!ranked.recommended.some((r) => r.card.id === 'rakuten-panda-j'));
+  assert.equal(jp('2026-12-31').reward, 40);
+  for (const date of ['2027-01-01', '2027-02-12']) assert.equal(jp(date).reward, 40, date);
+  const after = jp('2027-07-01');
+  assert.equal(after.reward, 0); assert.equal(after.baseExpired, true);
+  assert.match(after.expiredNote, /待確認/); assert.equal(after.bestEligible, false);
 });

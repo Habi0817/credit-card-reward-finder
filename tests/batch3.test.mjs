@@ -35,13 +35,13 @@ test('T06 賴點偶數日樣本同時適用兩段加碼，換店、奇數日、�
   assert.equal(result(laidian, yes).reward, 80);
 });
 
-for (const [amount, expected] of [[2999, 90], [3000, 180], [3001, 180]]) {
+for (const [amount, expected] of [[2999, 88], [3000, 180], [3001, 180]]) {
   test('T07 U Bear 累積未知時須確認名額並由本筆證明達標 ' + amount, () => {
     const q = { ...fuel, amount };
     const yes = claim(ubear, q);
-    assert.equal(result(ubear, q).reward, 90);
+    assert.equal(result(ubear, q).reward, Math.floor(amount*0.01)+Math.floor(amount*0.02));
     assert.equal(result(ubear, yes).reward, expected);
-    assert.equal(result(ubear, { ...yes, date: '2027-01-01' }).reward, 90);
+    assert.equal(result(ubear, { ...yes, date: '2027-01-01' }).reward, Math.floor(amount*0.01)+Math.floor(amount*0.02));
     assert.ok(result(ubear, { ...yes, keyword: '中油加盟' }).reward < 180);
   });
 }
@@ -103,7 +103,7 @@ for (const [id, query, catalog] of [
 
 const web = { category: '網購', keyword: '蝦皮', channel: 'online' };
 for (const [amount, expected, status] of [
-  [6000, 180, 'below'], [7499, 225, 'below'], [7500, 225, 'at'], [7501, 225, 'over'], [10000, 250, 'over']
+  [6000, 180, 'below'], [7499, 223, 'below'], [7500, 225, 'at'], [7501, 225, 'over'], [10000, 250, 'over']
 ]) {
   const tag = amount === 6000 || amount === 10000 ? 'T01' : 'T02';
   test(tag + ' U Bear 網購按受限原值比較，非依含基本的整數總額 ' + amount, () => {

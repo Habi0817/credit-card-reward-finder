@@ -289,14 +289,14 @@ const fuel = { keyword: '中油直營', category: '加油', payment: '中油Pay'
 for (const amount of [1000, 2999, 3000, 3001]) {
   test('T11 中油Pay 登錄及名額不明只估原 3% ' + amount, () => {
     const r = result(ubear, { ...fuel, amount });
-    assert.equal(r.reward, Math.round(amount * 0.03));
+    assert.equal(r.reward, Math.floor(amount*0.01)+Math.floor(amount*0.02)); // 基本/加碼分開捨去
     assert.equal(r.conditionalEstimate, true);
     assert.equal(r.bestEligible, false);
   });
   test('T11 中油Pay 登錄有名額，仍查累積門檻 ' + amount, () => {
     const q = claim(ubear, fuel, 'activity');
     const r = result(ubear, { ...q, amount });
-    assert.equal(r.reward, Math.round(amount * (amount >= 3000 ? 0.06 : 0.03)));
+    assert.equal(r.reward, Math.floor(amount*0.01)+Math.floor(amount*0.02)+(amount>=3000?Math.min(100,Math.floor(amount*0.03)):0));
   });
 }
 test('T11 中油加碼跨年停止，仍保留原 3%', () => {
