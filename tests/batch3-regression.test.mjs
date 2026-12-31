@@ -41,9 +41,9 @@ test('T19 週三定額不能部分贈點，T20 單筆現折沒有跨筆已用欄
   assert.equal(r.couponReward, 300);
 });
 
-test('T22 資料 262 條，數值上限必須有期間或明示期間待確認', () => {
+test('T22 資料 263 條，數值上限必須有期間或明示期間待確認', () => {
   const rules = data.cards.flatMap(c => c.rules);
-  assert.equal(rules.length, 262); // +賴點卡2027四條（2026-12-30）+幣倍/好饗/數趣拆分三條（20261230c）+U Bear Google Play/特店分期兩條（20261231a）+U Bear icash三條/Panda J 2027兩條（20261231b）
+  assert.equal(rules.length, 263); // +賴點卡2027四條（2026-12-30）+幣倍/好饗/數趣拆分三條（20261230c）+U Bear Google Play/特店分期兩條（20261231a）+U Bear icash三條/Panda J 2027兩條（20261231b）+UniCard週三玉山日2027一條（20261231c）
   assert.deepEqual(rules.filter(r => r.cap != null && !r.capPeriod).map(r => r.plan), []);
   assert.deepEqual(rules.filter(r => r.capIsAddon && r.addonRate == null && !r.splitPending), []);
 });
