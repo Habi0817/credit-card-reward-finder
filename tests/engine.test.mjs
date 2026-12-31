@@ -858,14 +858,14 @@ test('跨年舊權益：到期加碼移出預估與排名，只留存續基本�
   assert.equal(lapsed.expired, true);
   assert.equal(lapsed.baseExpired, true);
   assert.equal(lapsed.reward, 0);
-  // UniCard 百大延長至2027/6/30：非百大餐飲2027/1/1仍一般1%、未過期，餐飲領券已到期不計
+  // UniCard 百大延長至2027/6/30：非百大餐飲2027/1/1仍一般1%、未過期，餐飲領券續至2027/2/28條件式提示不計入
   const uni = E.rankCards(DATA, ['esun-unicard'],
     { keyword: '享鴨', category: '餐飲', payment: '實體刷卡', amount: 1000, country: 'TW', date: '2027-01-01' }).owned[0];
   assert.equal(uni.expired, false);
   assert.equal(uni.rate, 1);
   assert.equal(uni.reward, 10);
   assert.equal(uni.coupon, null);
-  assert.equal(uni.conditionalCoupon, null);
+  assert.equal(uni.conditionalCoupon.name, '國內餐飲領券加碼');
   // 已公告續辦（benefitExpiry 在2027年）不受影響：聯邦LINE Bank聯名卡至2027/7/31
   const lineBank = E.rankCards(DATA, ['ubot-line-bank'],
     { keyword: 'Netflix', category: '影音訂閱', payment: '實體刷卡', amount: 1000, country: 'TW', date: '2027-01-01' }).owned[0];

@@ -402,8 +402,9 @@
     }
     const cp = o.coupon;
     if (cp?.fixedReward != null) {
-      rows.push({ key: 'coupon', label: '領券現折', state: 'capped',
-        text: fmtMoney(cp.fixedReward) + '（單筆固定金額，非百分比）' });
+      rows.push({ key: 'coupon', label: cp.fixedUnit ? '滿額贈點' : '領券現折', state: 'capped',
+        text: (cp.fixedUnit ? cp.fixedReward + ' ' + cp.fixedUnit + '起（累計滿額級距，最高 ' + (cp.cap ?? cp.fixedReward) + ' ' + cp.fixedUnit + '，非百分比）'
+          : fmtMoney(cp.fixedReward) + '（單筆固定金額，非百分比）') });
     } else if (cp) {
       const label = (cp.capPeriod || '') + '領券加碼上限';
       if (cp.cap != null) add('coupon', label, cp.cap, cp.capUnit, parts.find(p => p.kind === 'coupon'));
@@ -600,7 +601,14 @@
     const state = couponStateOf(rule, q);
     if (state !== 'inactive') {
       const cp = rule.coupon;
-      const cpRaw = cp.fixedReward ?? pct(cp.boost);
+      // 累計滿額固定贈點級距（coupon.tiers）：依累計金額取最高已達級距，未達最低級距時以最低級距為潛在提示。
+      let cpRaw = cp.fixedReward ?? pct(cp.boost);
+      if (Array.isArray(cp.tiers) && cp.tiers.length) {
+        const total = accumulated(q, cp, cp.name);
+        const tier = [...cp.tiers].sort((x, y) => x.thresholdAmount - y.thresholdAmount)
+          .filter(t => total >= t.thresholdAmount).pop();
+        cpRaw = tier ? tier.fixedReward : cp.tiers[0].fixedReward;
+      }
       if (state === 'active') {
         const coupon = rewardPart(q, 'coupon', cp.name, cp.fixedReward != null ? null : cp.boost, cpRaw,
           { id: cp.id || cp.name, unit: cp.capUnit, cap: cp.fixedReward == null ? cp.cap : null, period: cp.capPeriod || '活動期間',

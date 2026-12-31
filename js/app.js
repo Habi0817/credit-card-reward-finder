@@ -470,7 +470,7 @@
     const cp = r.exhaustedCoupon || r.conditionalCoupon || r.coupon;
     if (!cp) return '';
     const fixed = cp.fixedReward != null;
-    const benefit = fixed ? `現折 ${money(cp.fixedReward)}` : `+${cp.boost}%`;
+    const benefit = fixed ? (cp.fixedUnit ? `贈 ${r.conditionalCoupon ? r.conditionalCouponReward : cp.fixedReward} ${cp.fixedUnit}` : `現折 ${money(cp.fixedReward)}`) : `+${cp.boost}%`;
     const title = esc(cp.name || 'App 優惠券');
     let state = '', detail;
     if (r.exhaustedCoupon) {
