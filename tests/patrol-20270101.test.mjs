@@ -36,7 +36,11 @@ test('UniCard綠色交通加碼：六通路未確認10+條件30，確認領券�
     const unclaimed = result(uni, q);
     assert.equal(unclaimed.reward, 10, keyword);
     assert.equal(unclaimed.conditionalCouponReward, 30, keyword);
-    assert.equal(result(uni, claim(uni, q, 'coupon')).reward, 40, keyword);
+    // 領券與當月滿3筆須獨立確認（20270101b）：只領券維持10，兩者確認才40
+    const couponOnly = claim(uni, q, 'coupon');
+    assert.equal(result(uni, couponOnly).reward, 10, keyword);
+    const activity = result(uni, q).claimOptions.find(o => o.kind === 'activity');
+    assert.equal(result(uni, { ...couponOnly, activityClaims: { [activity.key]: true } }).reward, 40, keyword);
   }
   const q = { keyword: 'GoShare', category: '交通', amount: 1000 };
   assert.equal(result(uni, { ...q, date: '2026-12-31' }).conditionalCouponReward, 0);
@@ -44,7 +48,9 @@ test('UniCard綠色交通加碼：六通路未確認10+條件30，確認領券�
   assert.equal(result(uni, { ...q, date: '2027-07-01' }).conditionalCouponReward, 0);
   // 上限300：確認後單筆20,000加碼封頂300
   const big = { ...q, date: '2027-01-04', amount: 20000 };
-  assert.equal(result(uni, claim(uni, big, 'coupon')).reward, 500);
+  const bigCoupon = claim(uni, big, 'coupon');
+  const bigActivity = result(uni, big).claimOptions.find(o => o.kind === 'activity');
+  assert.equal(result(uni, { ...bigCoupon, activityClaims: { [bigActivity.key]: true } }).reward, 500);
 });
 
 test('UniCard旅遊滿額禮：基本300+條件500未計入，級距與期間邊界', () => {

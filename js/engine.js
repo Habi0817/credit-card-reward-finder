@@ -287,6 +287,13 @@
     return { key, kind, label, checked: typeof value === 'boolean' ? value : null };
   }
 
+  // coupon.requires 的獨立確認選項（與領券分開勾選，存 activityClaims）。
+  function requirementChoice(cp, req, q) {
+    const key = [q.claimCardId, cp.id || cp.name, req.id || req.label].join(':');
+    const value = q.activityClaims?.[key];
+    return { key, kind: 'activity', label: req.label, checked: typeof value === 'boolean' ? value : null };
+  }
+
   function couponAt(cp, date) {
     if (!cp || ((!cp.statusFrom || date >= cp.statusFrom) && (!cp.statusUntil || date <= cp.statusUntil))) return cp;
     return { ...cp, status: 'available', statusNote: '', statusCheckedAt: '' };
@@ -310,6 +317,10 @@
       const kw = norm(query.keyword);
       if (kw && cp.excludeMerchants.some((m) => stripTicketAccessories(kw).includes(norm(m)))) return 'inactive';
     }
+    if (Array.isArray(cp.excludeKeywordCombos) && cp.excludeKeywordCombos.length) {
+      const kw = norm(query.keyword);
+      if (kw && cp.excludeKeywordCombos.some((combo) => combo.every((w) => kw.includes(norm(w))))) return 'inactive';
+    }
     // 付款方式範圍：payments 為認列清單（直接刷卡/感應支付），excludePayments 為排除清單
     if (!paymentMatches(cp, query.payment)) return 'inactive';
     if (Array.isArray(cp.excludePayments) && query.payment && cp.excludePayments.includes(query.payment)) return 'inactive';
@@ -325,7 +336,11 @@
     // 累積門檻未知：單筆金額本身達門檻（含本筆達標）才計入，否則條件式顯示
     if (cp.thresholdAmount && (cp.cumulative ? accumulated(query, cp, cp.name) : query.amount || 0) < cp.thresholdAmount) return 'conditional';
     if (cp.conditionalAlways) return 'conditional';
-    return claimChoice(rule, query, 'coupon').checked === true ? 'active' : 'conditional';
+    // coupon.requires：領券外另有獨立資格（如當月滿3筆），須逐項確認才計入；
+    // 只確認領券仍為 conditional，未確認的條件不得預設達成。
+    const requiresMet = (cp.requires || []).every((req) =>
+      requirementChoice(cp, req, query).checked === true);
+    return requiresMet && claimChoice(rule, query, 'coupon').checked === true ? 'active' : 'conditional';
   }
   function couponActive(rule, q) { return couponStateOf(rule, q) === 'active'; }
   function couponApplicable(rule, q) { return couponStateOf(rule, q) !== 'inactive'; }
@@ -413,6 +428,29 @@
     return rows;
   }
 
+  // 條件式券的潛在回饋（累計滿額級距取最高已達級距，未達最低級距以最低級距提示）。
+  function couponPotential(cp, q) {
+    let raw = cp.fixedReward ?? (q.amount || 0) * (cp.boost || 0) / 100;
+    if (Array.isArray(cp.tiers) && cp.tiers.length) {
+      const total = accumulated(q, cp, cp.name);
+      const tier = [...cp.tiers].sort((x, y) => x.thresholdAmount - y.thresholdAmount)
+        .filter(t => total >= t.thresholdAmount).pop();
+      raw = tier ? tier.fixedReward : cp.tiers[0].fixedReward;
+    }
+    return roundReward(Math.min(raw, cp.cap ?? Infinity), cp.rounding);
+  }
+
+  // 卡片層級獨立條件式活動（card.conditionalOffers）：與最佳規則並列呈現，
+  // 不因指定通路規則勝出而消失，也不計入預估與排名（如玉山旅遊滿額禮適用
+  // 玉山個人信用卡，百大指定消費與滿額禮可同享）。
+  function cardConditionalOffer(card, q) {
+    for (const offer of (card && card.conditionalOffers) || []) {
+      if (couponStateOf({ coupon: offer }, q) === 'conditional')
+        return { offer, reward: couponPotential(offer, q) };
+    }
+    return null;
+  }
+
   // 本次不適用的領券優惠（類別/商家/付款/效期不符）：列入「其他優惠」，不進適用條件與難度。
   // 已過期的券不再列出；同名券去重。
   function otherOffersOf(card, query) {
@@ -436,6 +474,22 @@
         categories: cp.categories || null, claim: cp.claim || '', validity: cp.validity || '',
         note: cp.note || '', plan: rule.plan || '',
         status: cp.status === 'used' ? 'exhausted' : (cp.status || 'available'), statusNote: cp.statusNote || '',
+        statusCheckedAt: cp.statusCheckedAt || '' });
+    }
+    for (const cp of (card && card.conditionalOffers) || []) {
+      if (!(cp.boost > 0 || cp.fixedReward > 0)) continue;
+      if (couponStateOf({ coupon: cp }, q) !== 'inactive') continue; // 適用時並列主結果，不重複列
+      if ((cp.validFrom && refDate < cp.validFrom) || (cp.validUntil && refDate > cp.validUntil)) continue;
+      const key = (cp.name || '') + '|' + (cp.fixedReward != null ? 'fixed' + cp.fixedReward : cp.boost);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({ name: cp.name || 'App優惠券',
+        boost: cp.fixedReward != null ? null : cp.boost,
+        fixedReward: cp.fixedReward != null ? cp.fixedReward : null,
+        cap: cp.cap ?? null, unit: cp.capUnit, period: cp.capPeriod,
+        categories: cp.categories || null, claim: cp.claim || '', validity: cp.validity || '',
+        note: cp.note || '', plan: '',
+        status: cp.status || 'available', statusNote: cp.statusNote || '',
         statusCheckedAt: cp.statusCheckedAt || '' });
     }
     for (const o of (card && card.otherOffers) || []) {
@@ -778,6 +832,10 @@
       } else if (couponApplicable(rule, q) && !cp.conditionalAlways &&
                  (!cp.status || cp.status === 'available')) {
         const held = choice('coupon');
+        for (const req of cp.requires || []) {
+          const option = requirementChoice(cp, req, q);
+          options.set(option.key, option);
+        }
         if (held && cp.cumulative && cp.cap != null)
           usageField(q, 'used', cp.id || cp.name, cp.name, cp.cap, cp.capPeriod, cp.capUnit);
       }
@@ -1069,6 +1127,18 @@
           (cand.netReward === best.netReward && cand.reward > best.reward) ||
           (cand.netReward === best.netReward && cand.reward === best.reward && cand.rate > best.rate)) best = cand;
     }
+    // 卡片層級條件式活動與最佳規則並列（最佳規則本身已有條件式券時不覆蓋）。
+    const cardOffer = !best.conditionalCouponReward && !best.couponReward
+      ? cardConditionalOffer(card, query) : null;
+    if (cardOffer) {
+      best = { ...best, conditionalCoupon: cardOffer.offer,
+        conditionalCouponReward: cardOffer.reward,
+        capRows: [...best.capRows,
+          ...capInfo({}, { coupon: cardOffer.offer }).filter(r => r.key === 'coupon')] };
+      const offerDiff = difficultyOf({ coupon: cardOffer.offer }, query);
+      if (offerDiff.level > best.difficultyLevel)
+        best = { ...best, difficulty: offerDiff.label, difficultyLevel: offerDiff.level };
+    }
     const hint = context.hint;
     const designatedHint = hint && hint.rate > best.rate && best.conditionalUpside?.kind !== 'designated'
       ? (hint.plan.includes('指定') ? hint.plan + '，最高 ' : hint.plan + '指定通路最高 ') + hint.rate + '%，' +
@@ -1228,6 +1298,13 @@
         seen.add(key);
         out.push({ card, kind, name, expiry, days });
       };
+      for (const cp of card.conditionalOffers || []) {
+        if (cp.validUntil) {
+          const benefit = cp.fixedReward != null ? '贈 ' + cp.fixedReward + ' ' + (cp.fixedUnit || '點') + '起'
+            : cp.boost != null ? '加碼 ' + cp.boost + '%' : '';
+          add('coupon', cp.name + (benefit ? '（' + benefit + '）' : ''), cp.validUntil);
+        }
+      }
       for (const rule of rules) {
         if (rule.coupon && rule.coupon.validUntil) {
           const cp = rule.coupon;
