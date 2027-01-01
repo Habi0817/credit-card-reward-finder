@@ -3,7 +3,7 @@
 // 2. 旅遊滿額禮與百大並列（雄獅/Klook/KKday 900+條件500）。
 // 3. 旅遊滿額禮適用玉山個人信用卡（U Bear/Pi/世界/星宇），官網僅排除
 //    簽帳金融卡、公司卡、採購卡。
-// 4. 玉山Wallet付款山富900+條件500；LINE Pay/外幣排除。
+// 4. 玉山Wallet付款山富（20270101d更正：非指定付款路徑僅300+條件500）；LINE Pay/外幣排除。
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { result } from './batch3-helpers.mjs';
@@ -57,9 +57,9 @@ test('旅遊滿額禮適用玉山個人信用卡：U Bear/Pi/世界/星宇皆提
   assert.equal(result('cathay-cube', { ...travel, keyword: '雄獅旅遊' }).conditionalCouponReward, 0);
 });
 
-test('玉山Wallet山富900+條件500；LINE Pay/外幣/非指定/分期排除', () => {
+test('玉山Wallet山富300+條件500；LINE Pay/外幣/非指定/分期排除', () => {
   const wallet = result(uni, { ...travel, keyword: '山富旅行社', payment: '玉山Wallet' });
-  assert.equal(wallet.reward, 900);
+  assert.equal(wallet.reward, 300); // 非TWQR/台灣Pay/Trip.com指定付款路徑，不享百大加碼
   assert.equal(wallet.conditionalCouponReward, 500);
   assert.equal(result(uni, { ...travel, keyword: '山富旅行社', payment: 'LINE Pay' }).conditionalCouponReward, 0);
   assert.equal(result(uni, { ...travel, keyword: '山富旅行社', country: 'OVERSEAS', currency: 'USD' }).conditionalCouponReward, 0);

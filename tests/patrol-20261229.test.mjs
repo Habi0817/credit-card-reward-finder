@@ -30,10 +30,13 @@ test('Live+ 菲律賓/印度/斯里蘭卡餐飲10000=588，國家幣別選項齊
 //    全盈+PAY/iPASS MONEY/icash Pay/支付寶，街口2027移除。
 test('UniCard 指定行動支付一般商店1000=30，街口10，全聯超商0', () => {
   for (const payment of ['全支付', '悠遊付', 'icash Pay', '全盈+PAY', 'iPASS MONEY',
-    '玉山Wallet', 'Alipay支付寶', 'LINE Pay']) {
+    'Alipay支付寶', 'LINE Pay']) {
     assert.equal(owned('esun-unicard', { payment }).reward, 30, payment);
   }
   assert.equal(owned('esun-unicard', { payment: '街口支付' }).reward, 10);
+  // 玉山Wallet僅國內TWQR/台灣Pay及Trip.com指定付款才加碼（20270101d）
+  assert.equal(owned('esun-unicard', { payment: '玉山Wallet' }).reward, 10);
+  assert.equal(owned('esun-unicard', { keyword: 'TWQR合作商店', payment: '玉山Wallet' }).reward, 30);
   assert.equal(owned('esun-unicard', { keyword: '全聯', category: '超市量販', payment: '全支付' }).reward, 0);
   assert.equal(owned('esun-unicard', { keyword: '7-ELEVEN', category: '超商', payment: '悠遊付' }).reward, 0);
 });
