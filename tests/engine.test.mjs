@@ -910,9 +910,12 @@ test('基本回饋亦到期：有條款證據的卡1/1起估0待確認，排名�
   const fp = E.rankCards(DATA, ['ctbc-foodpanda'], foodpandaPurchase(288, '2027-01-01')).owned[0];
   assert.equal(fp.reward, 14);
   assert.equal(fp.baseExpired, false);
-  // 同批稽核有證據者：中信 Agoda（A金計畫至12/31）、中信 LINE Pay（回饋計劃至12/31）；國泰蝦皮2027上半年已續辦至6/30
-  for (const [id, kw, cat] of [['ctbc-agoda', 'Agoda', '旅遊訂房'],
-      ['ctbc-linepay', '星巴克', '餐飲']]) {
+  // 同批稽核有證據者：中信 Agoda（A金計畫至12/31）；國泰蝦皮2027上半年已續辦至6/30
+  // 20270101c 裁決：中信 LINE Pay 已公告 2027 全年續辦，不再估0
+  const lp = E.rankCards(DATA, ['ctbc-linepay'], q('星巴克', '餐飲', 1000, '2027-01-01')).owned[0];
+  assert.equal(lp.baseExpired, false);
+  assert.equal(lp.reward, 10);
+  for (const [id, kw, cat] of [['ctbc-agoda', 'Agoda', '旅遊訂房']]) {
     const r = E.rankCards(DATA, [id], q(kw, cat, 1000, '2027-01-01')).owned[0];
     assert.equal(r.baseExpired, true, id);
     assert.equal(r.reward, 0, id);

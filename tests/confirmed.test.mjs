@@ -194,8 +194,11 @@ test('L796–815 foodpanda 跨年兩期 1% 到 5%，到期後不續用', () => {
 test('L860–886 foodpanda 續期與期間限定基本回饋到期各自判定（蝦皮2027上半年已續辦）', () => {
   const active = platform(288, '2027-01-01');
   assert.deepEqual([active.reward, active.baseExpired], [14, false]);
+  // 20270101c 裁決：中信 LINE Pay 已公告 2027 全年續辦（一般1%），移出到期估0清單另行斷言
+  const linepay = lookup('ctbc-linepay', { ...local, keyword: '星巴克', category: '餐飲', amount: 1000, currency: 'TWD', date: '2027-01-01' });
+  assert.deepEqual([linepay.baseExpired, linepay.reward], [false, 10]);
   for (const [id, keyword, category] of [
-    ['ctbc-agoda', 'Agoda', '旅遊訂房'], ['ctbc-linepay', '星巴克', '餐飲']
+    ['ctbc-agoda', 'Agoda', '旅遊訂房']
   ]) {
     const q = { ...local, keyword, category, amount: 1000, currency: 'TWD' };
     const expired = lookup(id, { ...q, date: '2027-01-01' });

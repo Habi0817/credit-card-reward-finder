@@ -339,7 +339,9 @@ test('T14 海外一般類別與餐飲類別都不得沿用到期方案', () => {
   for (const category of ['海外消費', '餐飲']) {
     const q = { ...us, date: '2026-12-31', category };
     assert.equal(lookup('hncb-super-diamond', q).reward, 20);
-    const after = E.bestForCard(cards.get('hncb-super-diamond'), { ...q, date: '2027-01-01' }, DATA);
+    // 20270101c 裁決：華南超鑽已公告 116 上半年（至2027-06-30），2027/1/1 續用 2%；到期後海外不沿用
+    assert.equal(lookup('hncb-super-diamond', { ...q, date: '2027-01-01' }).reward, 20);
+    const after = E.bestForCard(cards.get('hncb-super-diamond'), { ...q, date: '2027-07-01' }, DATA);
     assert.equal(after?.reward ?? 0, 0);
   }
 });
