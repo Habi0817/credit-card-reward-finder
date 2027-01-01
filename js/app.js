@@ -568,6 +568,7 @@
         </div>
       </div>
       ${rewardBreakdown(r)}
+      ${rule.discountEquivalent && ranked ? `<div class="coupon-note"><span><strong>票價折扣現折 ${money(r.reward)}，折後 ${money(Math.max(0, (q.amount || 0) - r.reward))}</strong>（未含訂票手續費；折扣非點數回饋，未與點數相加）</span></div>` : ''}
       ${claimChoices(r)}
       ${postingField(r, q)}
       ${opts.recommended ? '' : usageEditor(r)}

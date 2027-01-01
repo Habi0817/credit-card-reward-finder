@@ -212,6 +212,10 @@
     if (paymentStores && !hits(kw, paymentStores, true)) return false;
     if (overseas && rule.foreignMerchants && !hits(kw, rule.foreignMerchants, true)) return false;
 
+    if (rule.excludeDates?.includes(date)) {
+      if (merchantHit && rule.restrictionNote) context?.notes.add(rule.restrictionNote);
+      return false;
+    }
     if (rule.weekendOnly || rule.weekdays?.length || rule.evenDayOnly) {
       const day = new Date(date + 'T12:00:00Z').getUTCDay();
       if ((rule.weekendOnly && day !== 0 && day !== 6) ||

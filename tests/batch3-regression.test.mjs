@@ -43,7 +43,7 @@ test('T19 週三定額不能部分贈點，T20 單筆現折沒有跨筆已用欄
 
 test('T22 資料 271 條，數值上限必須有期間或明示期間待確認', () => {
   const rules = data.cards.flatMap(c => c.rules);
-  assert.equal(rules.length, 272); // +1（20270101d：UniCard玉山Wallet指定付款路徑拆分）+7（20270101c：玉山世界休旅1、國泰長榮海外實體/國外一般2、星展饗樂雙倍積分與一般分段3、BT21掃碼2027/4起1） 旅遊滿額禮改卡片層級conditionalOffers不計規則（20270101b）；+UniCard綠色交通/旅遊滿額禮兩條（20270101a） +賴點卡2027四條（2026-12-30）+幣倍/好饗/數趣拆分三條（20261230c）+U Bear Google Play/特店分期兩條（20261231a）+U Bear icash三條/Panda J 2027兩條（20261231b）+UniCard週三玉山日2027一條（20261231c）
+  assert.equal(rules.length, 274); // +2（20270101e：台新威秀七折Richart/新光三越各一條）+1（20270101d：UniCard玉山Wallet指定付款路徑拆分）+7（20270101c：玉山世界休旅1、國泰長榮海外實體/國外一般2、星展饗樂雙倍積分與一般分段3、BT21掃碼2027/4起1） 旅遊滿額禮改卡片層級conditionalOffers不計規則（20270101b）；+UniCard綠色交通/旅遊滿額禮兩條（20270101a） +賴點卡2027四條（2026-12-30）+幣倍/好饗/數趣拆分三條（20261230c）+U Bear Google Play/特店分期兩條（20261231a）+U Bear icash三條/Panda J 2027兩條（20261231b）+UniCard週三玉山日2027一條（20261231c）
   assert.deepEqual(rules.filter(r => r.cap != null && !r.capPeriod).map(r => r.plan), []);
   assert.deepEqual(rules.filter(r => r.capIsAddon && r.addonRate == null && !r.splitPending), []);
 });
