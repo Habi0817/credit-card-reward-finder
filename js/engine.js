@@ -699,7 +699,8 @@
   }
 
   function feeFor(card, rule, q) {
-    const overseas = q.country && q.country !== 'TW';
+    // 國外交易服務費看交易地與請款幣別：台灣商家以非新臺幣請款同樣產生換匯費用。
+    const overseas = (q.country && q.country !== 'TW') || (q.currency && q.currency !== 'TWD');
     const rate = rule.fxFee ?? card.fxFee;
     const waived = !overseas || waivedAt(rule, q.date) || waivedAt(card, q.date);
     const fxFeeEstimated = !waived && !(Number.isFinite(rate) && rate >= 0);

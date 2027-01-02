@@ -588,15 +588,16 @@
           {plan:'國內外一般消費',rate:1,cap:null,capUnlimited:true,categories:['*'],countries:['*'],conditions:'免登錄、不限通路、無上限；不含保險費與學費；累積現金回饋每滿NT$200可申請折抵年費或消費款'}
         ], lounge:null, transfer:null },
       { id:'kgi-more-buy', bank:'凱基銀行', name:'魔Buy卡', rewardUnit:'點',rewardType:'現金點（1點=1元）', benefitExpiry:'2027-12-31', verifiedAt:'2027-01-01', annualFee:500, annualFeeNote:'魔BUY鈦金卡年費，享免年費優惠；魔BUY悠遊鈦金卡NT$3,000，首年免年費，年消費12次或NT$60,000或申辦電子帳單免次年年費',
-        officialUrl:'https://www.kgibank.com.tw/zh-tw/personal/credit-card/list/more-buy-credit-card', note:'2027全年：國內0.7%/國外2%無上限；每月登錄＋指定行動支付國內消費滿NT$3,000最高4%（加碼3.3%月上限300點）。現金點500點兌500元。',
+        officialUrl:'https://www.kgibank.com.tw/zh-tw/personal/credit-card/list/more-buy-credit-card', note:'2027全年：國內0.7%/國外2%無上限（國外消費指交易地點於國外或交易幣別非新臺幣，台灣商家美元請款亦屬國外2%）；每月登錄＋指定行動支付國內消費滿NT$3,000最高4%（加碼3.3%月上限300點）。現金點500點兌500元。',
         zeroReward:[
           {countries:['TW'],payments:['行動支付'],categories:['超商'],merchants:['7-ELEVEN','7-11','統一超商','全家','萊爾富','OK超商'],note:'超商綁行動支付消費無回饋'},
           {countries:['TW'],merchants:['全聯','大全聯','PXGo','PX GO','停車費','綜合所得稅','所得稅','稅款','房屋稅','地價稅','牌照稅','繳費'],note:'凱基一般消費排除：全聯/大全聯（含PXGo線上購）、停車費、稅款等非一般消費不回饋，基本與行動支付加碼皆不計'}
         ],
         rules:[
-          {capPeriod:'每月',capUnit:'點',plan:'指定行動支付國內消費',activity:{label:'已完成本月指定行動支付登錄',thresholdAmount:3000},rate:4,baseRate:0.7,addonRate:3.3,addonCap:300,roundTotal:true,cap:300,capIsAddon:true,categories:['行動支付','一般消費'],payments:['Apple Pay','Google Pay','LINE Pay','街口支付','Pi拍錢包','悠遊付','OPEN錢包','橘子支付','icash Pay','iPASS MONEY','歐付寶','全盈+PAY','全支付'],countries:['TW'],conditions:'2027全年須每月登錄，且當月指定行動支付國內一般消費累積滿NT$3,000；0.7%基本＋3.3%加碼，加碼每月上限300點；全聯/大全聯、停車費、稅款、繳費及超商綁行動支付消費非一般消費無回饋'},
-          {plan:'海外消費',rate:2,cap:null,capUnlimited:true,categories:['*'],countries:['OVERSEAS','JP'],conditions:'2027全年海外2%無上限，含海外網購，無行動支付加碼'},
-          {plan:'國內一般消費',rate:0.7,cap:null,capUnlimited:true,categories:['*'],countries:['TW'],conditions:'2027全年國內0.7%無上限（未登錄或未達行動支付門檻時之基本回饋）；全聯/大全聯、停車費、稅款、繳費非一般消費無回饋'}
+          {capPeriod:'每月',capUnit:'點',plan:'指定行動支付國內消費',activity:{label:'已完成本月指定行動支付登錄',thresholdAmount:3000},rate:4,baseRate:0.7,addonRate:3.3,addonCap:300,roundTotal:true,cap:300,capIsAddon:true,categories:['行動支付','一般消費'],payments:['Apple Pay','Google Pay','LINE Pay','街口支付','Pi拍錢包','悠遊付','OPEN錢包','橘子支付','icash Pay','iPASS MONEY','歐付寶','全盈+PAY','全支付'],countries:['TW'],currencies:['TWD'],conditions:'2027全年須每月登錄，且當月指定行動支付國內一般消費累積滿NT$3,000；0.7%基本＋3.3%加碼，加碼每月上限300點；全聯/大全聯、停車費、稅款、繳費及超商綁行動支付消費非一般消費無回饋'},
+          {plan:'海外消費',rate:2,cap:null,capUnlimited:true,categories:['*'],countries:['OVERSEAS','JP'],conditions:'2027全年國外消費2%無上限，含國外網站購物；國外消費指交易地點於國外或交易幣別非新臺幣，無行動支付加碼'},
+          {plan:'海外消費（非新臺幣請款）',rate:2,cap:null,capUnlimited:true,categories:['*'],countries:['TW'],excludeCurrencies:['TWD'],conditions:'2027全年國外消費2%無上限；凱基定義國外消費為交易地點於國外或交易幣別非新臺幣，台灣商家以美元等外幣請款亦屬國外消費，不適用國內0.7%與行動支付國內加碼'},
+          {plan:'國內一般消費',rate:0.7,cap:null,capUnlimited:true,categories:['*'],countries:['TW'],currencies:['TWD'],conditions:'2027全年國內0.7%無上限（未登錄或未達行動支付門檻時之基本回饋）；交易幣別非新臺幣屬國外消費2%；全聯/大全聯、停車費、稅款、繳費非一般消費無回饋'}
         ], lounge:null, transfer:null },
       { id:'yuanta-diamond', bank:'元大銀行', name:'鑽金卡', rewardUnit:'點',rewardType:'鑽金紅利（1點=1元）', benefitExpiry:'2027-12-31', verifiedAt:'2027-01-01', annualFee:1800, annualFeeNote:'鑽金智富卡菁英會員正卡年費（鈦金/翡翠/鑽石會員免年費）；申辦電子帳單或設定元大帳戶自動扣繳期間免年費',
         officialUrl:'https://www.yuantabank.com.tw/bank/creditCard/creditCard/in.do?id=6851bfce6700000373e2', note:'國內1.2%、海外2.2%回饋無上限，116年（2027）全年，含歐盟地區，免登錄無門檻。',
