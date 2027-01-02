@@ -310,7 +310,7 @@ test('T19 快查與完整查詢 Costco 實體、線上及加油一致', () => {
 });
 test('T19 到期與零回饋保留持卡原因，申辦不得補位', () => {
   const id = 'ctbc-foodpanda';
-  const expired = { ...local, date:'2027-07-01', category:'外送', keyword:'foodpanda', channel:'online' };
+  const expired = { ...local, date:'2028-01-01', category:'外送', keyword:'foodpanda', channel:'online' };
   const r = result(id, expired);
   assert.equal(r.expired, true);
   assert.match(r.expiredNote, /待確認/);

@@ -182,14 +182,15 @@ test('L773–794 foodpanda 已確認額度及入帳，四捨五入與封頂', ()
   assert.equal(at.capRows.find(r => r.key === 'period').label, '每月加碼上限');
   assert.match(at.capRows.find(r => r.key === 'base').text, /1%（無上限/);
 });
-test('L796–815 foodpanda 跨年兩期 1% 到 5%，到期後不續用', () => {
+test('L796–815 foodpanda 跨年兩期 1% 到 5%，平台加碼到期後基本1%續至2027年底', () => {
   const closed = platform(288, '2026-12-31');
   assert.deepEqual([closed.reward, closed.rate, closed.expired], [3, 1, false]);
   const after = platform(288, '2027-01-01');
   assert.deepEqual([after.expired, after.baseExpired, after.rate, after.reward], [false, false, 5, 14]);
   assert.equal(platform(5000, '2027-01-01').reward, 250);
+  // 20270102b：平台加碼至2027/6/30，基本1%延續至2027/12/31，7/1平台消費僅基本1%
   const lapsed = platform(288, '2027-07-01');
-  assert.deepEqual([lapsed.expired, lapsed.baseExpired, lapsed.reward], [true, true, 0]);
+  assert.deepEqual([lapsed.expired, lapsed.baseExpired, lapsed.reward], [false, false, 3]);
 });
 test('L860–886 foodpanda 續期與期間限定基本回饋到期各自判定（蝦皮2027上半年已續辦）', () => {
   const active = platform(288, '2027-01-01');

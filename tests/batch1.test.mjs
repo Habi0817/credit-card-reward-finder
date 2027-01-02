@@ -265,11 +265,14 @@ for (const date of ['2027-06-29', '2027-06-30']) {
     assert.equal(result(panda, q).reward, 50);
   });
 }
-test('T09 7/1 基本到期不可沿用', () => {
+test('T09 7/1 平台加碼結束、基本1%續至2027年底', () => {
   const r = result(panda, { ...food, date: '2027-07-01' });
-  assert.equal(r.reward, 0);
-  assert.equal(r.bestEligible, false);
-  assert.match(r.expiredNote, /待確認/);
+  assert.equal(r.reward, 10); // food 預設金額1000，僅基本1%
+  assert.equal(r.expired, false);
+  const after = result(panda, { ...food, date: '2028-01-01' });
+  assert.equal(after.reward, 0);
+  assert.equal(after.bestEligible, false);
+  assert.match(after.expiredNote, /待確認/);
 });
 
 for (const keyword of ['蝦皮', '蝦皮商城', 'Shopee']) {

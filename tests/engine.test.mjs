@@ -853,11 +853,11 @@ test('跨年舊權益：到期加碼移出預估與排名，只留存續基本�
   assert.equal(after.rate, 5);
   assert.equal(after.reward, 14);
   assert.equal(E.rankCards(DATA, ['ctbc-foodpanda'], q(5000, '2027-01-01')).owned[0].reward, 250);
-  // 2027/7/1 新活動結束且未確認續辦：基本亦到期估0待確認
+  // 2027/7/1 平台加碼結束，基本1%延續至2027/12/31：平台288僅基本3
   const lapsed = E.rankCards(DATA, ['ctbc-foodpanda'], q(288, '2027-07-01')).owned[0];
-  assert.equal(lapsed.expired, true);
-  assert.equal(lapsed.baseExpired, true);
-  assert.equal(lapsed.reward, 0);
+  assert.equal(lapsed.expired, false);
+  assert.equal(lapsed.baseExpired, false);
+  assert.equal(lapsed.reward, 3);
   // UniCard 百大延長至2027/6/30：非百大餐飲2027/1/1仍一般1%、未過期，餐飲領券續至2027/2/28條件式提示不計入
   const uni = E.rankCards(DATA, ['esun-unicard'],
     { keyword: '享鴨', category: '餐飲', payment: '實體刷卡', amount: 1000, country: 'TW', date: '2027-01-01' }).owned[0];
@@ -934,9 +934,9 @@ test('基本回饋亦到期：有條款證據的卡1/1起估0待確認，排名�
   assert.equal(lineBank.expired, false);
   assert.equal(lineBank.baseExpired, false);
   assert.equal(lineBank.rate, 4);
-  // 排名：待確認（0）排在已確認基本回饋之後，且到期降權保留
+  // 排名：2028/1/1待確認（0）排在已確認基本回饋之後，且到期降權保留
   const ranked = E.rankCards(DATA, ['ctbc-foodpanda', 'esun-unicard'],
-    q('foodpanda', '外送', 288, '2027-07-01')).owned;
+    q('foodpanda', '外送', 288, '2028-01-01')).owned;
   assert.equal(ranked[ranked.length - 1].card.id, 'ctbc-foodpanda');
   // 合成卡：baseValidUntil 到期後連基本規則都排除；規則自身續辦效期仍存續
   const baseExp = fixtureCard('base-expired',
@@ -983,13 +983,13 @@ test('資格前提 prerequisite：foodpanda 基本1%亦須綁定 pandapay，條�
   assert.equal(fp.conditionalEstimate, true);
   assert.ok(fp.conditionsText.includes('須綁定有效 pandapay 才能入帳至錢包；未綁定前回饋胖達幣先留存於中信 foodpanda 聯名卡帳戶，有效期限一年，一年內未完成綁定即失效且不補發；pandapay 錢包失效將無法累積胖達幣回饋'));
   assert.doesNotMatch(fp.conditionsText, /否則 0 點/);
-  // 到期行為：2027-07-01 基本亦到期，估0待確認、不掛前提 chip
+  // 2027-07-01 基本1%仍有效（至2027/12/31），前提 chip 照掛
   const exp = E.rankCards(DATA, ['ctbc-foodpanda'],
     q('Uber Eats', '外送', 1000, '2027-07-01')).owned[0];
-  assert.equal(exp.reward, 0);
-  assert.equal(exp.baseExpired, true);
-  assert.equal(exp.prerequisite, null);
-  assert.equal(exp.conditionalEstimate, false);
+  assert.equal(exp.reward, 10);
+  assert.equal(exp.baseExpired, false);
+  assert.ok(exp.prerequisite);
+  assert.equal(exp.conditionalEstimate, true);
   // OPEN錢包 OPENPOINT 非胖達幣，不受 pandapay 前提影響
   const open = E.rankCards(DATA, ['ctbc-foodpanda'],
     withClaim('ctbc-foodpanda', 'activity', q('7-ELEVEN', '超商', 300, '2026-12-16', 'OPEN錢包'))).owned[0];
