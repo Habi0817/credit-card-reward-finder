@@ -109,13 +109,13 @@ test('Richart 台灣Bolt TWD=33，USD不計天天刷', () => {
   assert.equal(owned('taishin-richart', { ...base, currency: 'USD' }).reward, 3);
 });
 
-// 10. Richart 2027Q1 LINE Pay券：1月券開放日待確認（2026/12/31 10:00與2027/1/5 10:00
-//     兩說法、官網原文未核到），2/3月與消費期間不變，計算不變（確認領券才計+0.7%）。
-test('Richart 1月LINE Pay券開放日待確認兩說法並列', () => {
+// 10. Richart 2027Q1 LINE Pay券：1月券開放日原兩說法待確認，2027/1/2核台新官網
+//     原文定版2027/1/5 10:00（見patrol-20270102b），2/3月與消費期間不變，計算不變。
+test('Richart 1月LINE Pay券開放日官網定版2027/1/5', () => {
   const r = owned('taishin-richart', { payment: 'LINE Pay' });
   assert.equal(r.reward, 23);
   const text = JSON.stringify(DATA.cards.find(c => c.id === 'taishin-richart'));
-  assert.match(text, /1月券開放日待確認（2026\/12\/31 10:00與2027\/1\/5 10:00兩說法，建議12\/31先查看）、2月券2027\/1\/29、3月券2027\/2\/26上午10:00開放/);
+  assert.match(text, /1月券2027\/1\/5、2月券2027\/1\/29、3月券2027\/2\/26上午10:00開放/);
   assert.match(text, /每月限量250,000張/);
-  assert.doesNotMatch(text, /1月券2027\/1\/5、/);
+  assert.doesNotMatch(text, /開放日待確認|兩說法/);
 });

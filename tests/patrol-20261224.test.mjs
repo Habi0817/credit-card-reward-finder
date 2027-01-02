@@ -90,7 +90,7 @@ test('Richart 2027 Q1 LINE Pay 加碼券：未確認23、確認30、4/1無選項
   // 條件文字寫清每月領券與領取時間
   const rule = card.rules.find((r) => r.plan === 'Pay著刷' && r.validFrom === '2027-01-01');
   assert.match(rule.conditions, /2027\/1\/1~3\/31每月/);
-  assert.match(rule.coupon.claim, /1月券開放日待確認（2026\/12\/31 10:00與2027\/1\/5 10:00兩說法，建議12\/31先查看）、2月券2027\/1\/29、3月券2027\/2\/26上午10:00開放/);
+  assert.match(rule.coupon.claim, /1月券2027\/1\/5、2月券2027\/1\/29、3月券2027\/2\/26上午10:00開放/);
   assert.match(rule.coupon.claim, /每月限量250,000張/);
   assert.match(rule.coupon.claim, /入帳期限1月2027\/2\/15、2月2027\/3\/15、3月2027\/4\/15/);
   assert.equal(rule.coupon.cap, 300);
